@@ -1,8 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:http/http.dart' as http;
-import 'package:http_parser/http_parser.dart';
 import '../services/api_service.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -70,34 +68,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final apiService = ApiService();
-      final headers = await apiService.getHeaders();
-
       // 上傳圖片（如果有選擇）
       if (_imageBytes != null && _imageFileName != null) {
-        var request = http.MultipartRequest(
-          'POST',
-          Uri.parse('${ApiService.baseUrl}/users/upload-photo'),
-        );
-        request.headers.addAll(headers);
-
-        final mimeType = _imageFileName!.toLowerCase().endsWith('.png')
-            ? 'image/png'
-            : 'image/jpeg';
-
-        request.files.add(
-          http.MultipartFile.fromBytes(
-            'file',
-            _imageBytes!,
-            filename: _imageFileName!,
-            contentType: MediaType.parse(mimeType),
-          ),
-        );
-
-        final streamedResponse = await request.send();
-        final response = await http.Response.fromStream(streamedResponse);
-
-        if (response.statusCode != 200) {
+        try {
+          await ApiService().uploadProfilePhoto(_imageBytes!, _imageFileName!);
+        } catch (_) {
           throw Exception('imageUploadFailed'.tr());
         }
       }

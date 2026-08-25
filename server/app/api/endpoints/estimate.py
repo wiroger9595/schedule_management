@@ -66,10 +66,15 @@ def get_nearby_pois(lat: float, lon: float, radius: int = 300):
         return []
 
 @router.get("/search")
-def search_places(q: str, lat: Optional[float] = None, lon: Optional[float] = None):
-    """Search for places by name with coordinate sanity check and Nominatim fallback"""
+def search_places(
+    q: str,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
+    radius: Optional[float] = None,
+):
+    """Search for places, expanding outward from the caller's map viewport (radius in metres)"""
     try:
-        places = HereService.search_places_enhanced(q, lat, lon)
+        places = HereService.search_places_enhanced(q, lat, lon, radius)
         return places
     except Exception as e:
         logger.info(f"Error in search endpoint: {e}")

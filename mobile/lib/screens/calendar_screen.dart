@@ -286,7 +286,9 @@ class _CalendarScreenState extends State<CalendarScreen>
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
-                      'eventsCount'.tr(args: [daySchedules.length.toString()]),
+                      'eventsCount'.tr(
+                        namedArgs: {'count': daySchedules.length.toString()},
+                      ),
                     ),
                     children: [
                       if (daySchedules.isEmpty)

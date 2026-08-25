@@ -2,6 +2,67 @@ import math
 import logging
 logger = logging.getLogger(__name__)
 
+# 超過這個距離就不是地面交通到得了的（台灣本島最長車程台北→墾丁直線約 350 km，
+# 留餘裕抓 500 km）。再遠算出來的「開車 393 小時」是拿大圓距離除以時速得到的
+# 數字，中間可能整段是海，對使用者沒有意義。
+GROUND_TRAVEL_MAX_METERS = 500_000
+
+# 離島：距離不遠但一定要搭飛機或船，光靠 GROUND_TRAVEL_MAX_METERS 擋不掉
+# （台北→澎湖只有約 250 km）。範圍抓寬一點，寧可多涵蓋周邊海域。
+_OFFSHORE_ISLANDS = {
+    "penghu": (23.20, 23.85, 119.25, 119.75),   # 澎湖
+    "kinmen": (24.35, 24.55, 118.20, 118.50),   # 金門
+    "matsu": (25.90, 26.40, 119.85, 120.55),    # 馬祖（連江）
+    "orchid": (21.90, 22.12, 121.48, 121.62),   # 蘭嶼
+    "green_island": (22.60, 22.72, 121.44, 121.55),  # 綠島
+    "liuqiu": (22.30, 22.38, 120.34, 120.41),   # 小琉球
+}
+
+# 台灣本島（不含上面那些離島）
+_TAIWAN_MAIN = (21.85, 25.35, 119.95, 122.05)
+
+
+def _landmass(lat, lon):
+    """判斷座標屬於哪一塊陸地。跨塊就代表中間隔著海。
+
+    台灣以外一律歸為 "other" —— 兩點都在 "other" 時（例如同在美國西岸）
+    會被視為同一塊，交給距離門檻去判斷。
+    """
+    for name, (lat_min, lat_max, lon_min, lon_max) in _OFFSHORE_ISLANDS.items():
+        if lat_min <= lat <= lat_max and lon_min <= lon <= lon_max:
+            return name
+    lat_min, lat_max, lon_min, lon_max = _TAIWAN_MAIN
+    if lat_min <= lat <= lat_max and lon_min <= lon <= lon_max:
+        return "taiwan_main"
+    return "other"
+
+
+def ground_travel_blocked(lat1, lon1, lat2, lon2, distance):
+    """地面交通到不了就回 (True, 原因)，到得了回 (False, None)。
+
+    原因字串會原樣傳給前端當 i18n key 的依據，改動時要同步 mobile 端。
+    """
+    a, b = _landmass(lat1, lon1), _landmass(lat2, lon2)
+    # a != b 時兩邊不可能同時是 "other"，所以這一定是跨海（含台灣↔離島、
+    # 台灣↔對岸這種距離不到門檻但必須搭船/飛機的情況）
+    if a != b:
+        return True, "sea_crossing"
+    if distance > GROUND_TRAVEL_MAX_METERS:
+        return True, "too_far"
+    return False, None
+
+
+def _blocked_result(mode, distance, reason):
+    """地面交通到不了時的統一回傳格式：duration 給 None，前端不要顯示時間。"""
+    return {
+        "distance": distance,
+        "duration": None,
+        "mode": mode,
+        "ground_reachable": False,
+        "reason": reason,
+    }
+
+
 class OSMnxService:
     @staticmethod
     def _haversine_distance(lat1, lon1, lat2, lon2):
@@ -21,6 +82,9 @@ class OSMnxService:
         configs = {
             "car": {"network_type": "drive", "speed": 40},
             "motorcycle": {"network_type": "drive", "speed": 45},
+            # bus 少了這一行時會落到 configs["car"] 的預設，單獨查 bus 會拿到
+            # 開車的時速（get_travel_estimate_all 的 configs 本來就有）
+            "bus": {"network_type": "drive", "speed": 25},
             "bike": {"network_type": "bike", "speed": 15},
             "walk": {"network_type": "walk", "speed": 5},
         }
@@ -33,7 +97,12 @@ class OSMnxService:
             # Calculate straight line distance first
             # Use custom haversine implementation
             distance = OSMnxService._haversine_distance(lat1, lon1, lat2, lon2)
-            
+
+            blocked, reason = ground_travel_blocked(lat1, lon1, lat2, lon2, distance)
+            if blocked:
+                logger.info(f"Ground travel not applicable ({reason}), distance={distance:.0f}m")
+                return _blocked_result(mode, distance, reason)
+
             # Guard clause: If distance > 2km (2000 meters), return simple estimate
             # This prevents trying to download huge graphs which crashes the server
             if distance > 2000:
@@ -80,6 +149,9 @@ class OSMnxService:
             # Fallback to linear estimate on error
             try:
                 distance = OSMnxService._haversine_distance(lat1, lon1, lat2, lon2)
+                blocked, reason = ground_travel_blocked(lat1, lon1, lat2, lon2, distance)
+                if blocked:
+                    return _blocked_result(mode, distance, reason)
                 duration = (distance / 1000) * 1.5 / config["speed"] * 60
                 return {
                     "distance": distance,
@@ -107,7 +179,12 @@ class OSMnxService:
         try:
             # 1. Calculate straight line distance
             distance = OSMnxService._haversine_distance(lat1, lon1, lat2, lon2)
-            
+
+            blocked, reason = ground_travel_blocked(lat1, lon1, lat2, lon2, distance)
+            if blocked:
+                logger.info(f"Ground travel not applicable ({reason}), distance={distance:.0f}m")
+                return {m: _blocked_result(m, distance, reason) for m in modes}
+
             # center/radius
             center_lat = (lat1 + lat2) / 2
             center_lon = (lon1 + lon2) / 2
@@ -180,9 +257,12 @@ class OSMnxService:
         except Exception as e:
             logger.info(f"Critical error in estimate_all: {e}")
             # Global fallback
+            dist = OSMnxService._haversine_distance(lat1, lon1, lat2, lon2)
+            blocked, reason = ground_travel_blocked(lat1, lon1, lat2, lon2, dist)
+            if blocked:
+                return {m: _blocked_result(m, dist, reason) for m in modes}
             for mode in modes:
                 speed = configs[mode]["speed"]
-                dist = OSMnxService._haversine_distance(lat1, lon1, lat2, lon2)
                 duration = (dist / 1000) * 1.5 / speed * 60
                 results[mode] = {
                     "distance": dist,

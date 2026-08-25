@@ -1,11 +1,18 @@
 import logging
 from datetime import datetime, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from ..models.schedule import Schedule
-from .osmnx_service import OSMnxService
+from .osmnx_service import OSMnxService, ground_travel_blocked
 
 logger = logging.getLogger(__name__)
+
+# 全 app 的時區語意：naive datetime 一律視為台灣本地時間（見 chat_utils._to_taipei）。
+# 這裡一定要 attach tzinfo，因為 meeting_start_time 是 VARCHAR（解析出來必為 naive）
+# 而 reminder_leave_by_time 是 TIMESTAMPTZ（讀回來是 aware）—— 兩者混用時相減會
+# TypeError，算出的 naive 值存回 TIMESTAMPTZ 又會被 PostgreSQL 當成 UTC 而偏 8 小時。
+TAIPEI = ZoneInfo("Asia/Taipei")
 
 
 class ReminderService:
@@ -27,16 +34,21 @@ class ReminderService:
         (schema drift from the DateTime column declared on the model), so a fresh
         fetch returns a str, not a datetime. Normalize defensively, matching the
         isinstance(..., datetime) pattern already used elsewhere in this codebase
-        (see app/api/endpoints/schedules.py, admin.py, users.py)."""
+        (see app/api/endpoints/schedules.py, admin.py, users.py).
+
+        Always returns an aware datetime so callers can mix values that came from
+        VARCHAR columns with ones that came from TIMESTAMPTZ columns."""
         if value is None:
             return None
         if isinstance(value, datetime):
-            return value
-        try:
-            return datetime.fromisoformat(str(value))
-        except ValueError:
-            logger.warning(f"Could not parse datetime string: {value!r}")
-            return None
+            parsed = value
+        else:
+            try:
+                parsed = datetime.fromisoformat(str(value))
+            except ValueError:
+                logger.warning(f"Could not parse datetime string: {value!r}")
+                return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=TAIPEI)
 
     @staticmethod
     def compute_leave_by_time(schedule: Schedule) -> Optional[datetime]:
@@ -59,6 +71,23 @@ class ReminderService:
                 minutes=ReminderService.DEFAULT_TRAVEL_MINUTES + ReminderService.BUFFER_MINUTES
             )
 
+        # 要搭飛機/船才到得了的行程，算不出「該幾點出發」—— 硬用預設值會給出
+        # 一個亂猜的時間，不如不發這則提醒（行程開始前的提醒不受影響）。
+        distance = OSMnxService._haversine_distance(
+            ReminderService.DEFAULT_USER_LAT, ReminderService.DEFAULT_USER_LON,
+            schedule.latitude, schedule.longitude,
+        )
+        blocked, reason = ground_travel_blocked(
+            ReminderService.DEFAULT_USER_LAT, ReminderService.DEFAULT_USER_LON,
+            schedule.latitude, schedule.longitude, distance,
+        )
+        if blocked:
+            logger.info(
+                f"Schedule {schedule.schedule_id}: ground travel not applicable ({reason}), "
+                f"skipping leave-by reminders"
+            )
+            return None
+
         mode = schedule.transport_mode or "car"
 
         if mode == "transit":
@@ -72,8 +101,9 @@ class ReminderService:
                     schedule.longitude,
                     mode=mode,
                 )
-                # duration is always in minutes (see OSMnxService.get_travel_estimate)
-                travel_minutes = result["duration"] if result else ReminderService.DEFAULT_TRAVEL_MINUTES
+                # duration is always in minutes, but is None when the route isn't
+                # reachable by ground (see OSMnxService.get_travel_estimate)
+                travel_minutes = (result or {}).get("duration") or ReminderService.DEFAULT_TRAVEL_MINUTES
             except Exception as e:
                 logger.warning(
                     f"Travel time lookup failed for schedule {schedule.schedule_id}: {e}, using default"
@@ -110,10 +140,11 @@ class ReminderService:
     def compute_before_leave_time(schedule: Schedule) -> Optional[datetime]:
         """Heads-up reminder: N minutes before the computed leave-by time (user-adjustable, default 60).
         Requires reminder_leave_by_time to already be computed."""
-        if not schedule.reminder_leave_by_time:
+        leave_by = ReminderService._as_datetime(schedule.reminder_leave_by_time)
+        if not leave_by:
             return None
         minutes = schedule.reminder_before_leave_minutes or 60
-        return schedule.reminder_leave_by_time - timedelta(minutes=minutes)
+        return leave_by - timedelta(minutes=minutes)
 
     @staticmethod
     def get_reminder_message(schedule: Schedule) -> tuple[str, str]:
@@ -122,11 +153,12 @@ class ReminderService:
         Returns (title, body)
         """
         start_time = ReminderService._as_datetime(schedule.meeting_start_time)
-        if not schedule.reminder_leave_by_time or not start_time:
+        leave_by = ReminderService._as_datetime(schedule.reminder_leave_by_time)
+        if not leave_by or not start_time:
             return "時間提醒", f"《{schedule.title}》"
 
         travel_minutes = int(
-            (start_time - schedule.reminder_leave_by_time).total_seconds() / 60
+            (start_time - leave_by).total_seconds() / 60
         ) - ReminderService.BUFFER_MINUTES
 
         mode_icon = {

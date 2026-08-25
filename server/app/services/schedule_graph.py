@@ -44,6 +44,7 @@ def collect_info_node(state: ScheduleState) -> ScheduleState:
     session = current_data.pop("_session", None) if isinstance(current_data, dict) else None
     query_embedding = current_data.pop("_query_embedding", None) if isinstance(current_data, dict) else None
     byok_providers = current_data.pop("_byok_providers", None) if isinstance(current_data, dict) else None
+    language = current_data.pop("_language", None) if isinstance(current_data, dict) else None
 
     ai_result = ai_service.process_conversation(
         state["user_message"],
@@ -53,6 +54,7 @@ def collect_info_node(state: ScheduleState) -> ScheduleState:
         session=session,
         query_embedding=query_embedding,
         providers=byok_providers,
+        language=language or "zh-TW",
     )
     return {
         **state,

@@ -31,7 +31,7 @@
 ```dart
 chatWithAI(message, {currentContext, conversationHistory, forceCreate, confirmLocation, latitude, longitude})
 getSchedules() → List<Map>
-searchPlaces(query, {lat, lon}) → List<Map>
+searchPlaces(query, lat, lon, {radius}) → List<Map>   // radius = 畫面半對角線公尺
 updateFcmToken(token)
 getMyInvitations() → List
 respondToInvitation(attendId, action) // action: 'accept' | 'decline'
@@ -74,6 +74,6 @@ Do NOT use `autofocus: true` in AlertDialog — breaks Chinese IME.
 4. Add localization key to both translation files
 
 ## FCM Token
-- Registered after login/googleLogin/appleLogin in `AuthProvider._registerFcmToken()`
+- Registered after login/googleLogin in `AuthProvider._registerFcmToken()`
 - Saved to backend via `ApiService.updateFcmToken()`
 - Used by backend to send push notifications on invite

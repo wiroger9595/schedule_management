@@ -3,8 +3,10 @@
 
 方案規則
 ────────
-free : 每月 FREE_MONTHLY_AI_QUOTA 次 AI 對話，走我們的 API key
-pro  : 自己填 OpenAI 相容端點的 key，不計次
+free : 手上同時最多 FREE_SCHEDULE_LIMIT 個未取消行程（預設 10）
+pro  : 行程數量不限
+BYOK : 自己填 OpenAI 相容端點的 key，任何方案都能用；只影響 AI token 誰出錢，
+       不影響行程數量上限（見 schedule_quota_service）
 
 plan 的真實來源是 RevenueCat：webhook 即時推、/sync 主動對帳（webhook 漏送時的保險）。
 """
@@ -22,7 +24,7 @@ from ...core.crypto import decrypt, encrypt, mask
 from ...db.database import get_session
 from ...models.user import User
 from ...repositories.user_repository import UserRepository
-from ...services import ai_quota_service, byok_service
+from ...services import ai_quota_service, byok_service, schedule_quota_service
 from .auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -101,6 +103,15 @@ def _apply_plan(session: Session, app_user_id: str, active: bool, expires_at: Op
     return user
 
 
+def _status_payload(session: Session, user: User) -> dict:
+    """/status、/sync、BYOK 存取後統一回這包 —— 方案 + 行程額度 + key 設定。"""
+    return {
+        **ai_quota_service.get_status(user),
+        **schedule_quota_service.get_status(session, user),
+        "ai_key": _ai_key_info(user),
+    }
+
+
 def _ai_key_info(user: User) -> dict:
     return {
         "configured": bool(user.ai_api_key_enc),
@@ -115,9 +126,10 @@ def _ai_key_info(user: User) -> dict:
 @router.get("/status")
 def get_billing_status(
     current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
 ):
-    """前端開 app / 進設定頁時打，拿方案 + 本月剩餘次數 + BYOK 設定狀態。"""
-    return {**ai_quota_service.get_status(current_user), "ai_key": _ai_key_info(current_user)}
+    """前端開 app / 進設定頁時打，拿方案 + 行程額度 + BYOK 設定狀態。"""
+    return _status_payload(session, current_user)
 
 
 @router.post("/sync")
@@ -139,7 +151,7 @@ def sync_subscription(
         raise HTTPException(status_code=502, detail="無法連線訂閱服務，請稍後再試")
 
     user = _apply_plan(session, current_user.user_id, active, expires_at)
-    return {**ai_quota_service.get_status(user), "ai_key": _ai_key_info(user)}
+    return _status_payload(session, user)
 
 
 @router.post("/webhook")
@@ -230,12 +242,9 @@ def set_ai_key(
     session: Session = Depends(get_session),
 ):
     """
-    設定自己的 OpenAI 相容端點。只有 pro 能設 —— 免費版設了也不會生效，
-    不如在這裡就擋掉，避免用戶以為設好了卻還在扣額度。
+    設定自己的 OpenAI 相容端點。不需要訂閱 —— 免費用戶額度用完後，
+    自帶 key 就是繼續用 AI 的方式（token 成本在他自己身上）。
     """
-    if not ai_quota_service.is_pro(current_user):
-        raise HTTPException(status_code=403, detail="需要訂閱後才能使用自己的 AI 服務")
-
     try:
         base_url = byok_service.normalize_base_url(data.base_url)
     except ValueError as e:
@@ -267,7 +276,7 @@ def set_ai_key(
     user.updated_at = datetime.now()
     repo.update(user)
 
-    return {**ai_quota_service.get_status(user), "ai_key": _ai_key_info(user)}
+    return _status_payload(session, user)
 
 
 @router.delete("/ai-key")
@@ -283,4 +292,4 @@ def delete_ai_key(
     user.ai_api_key_enc = None
     user.updated_at = datetime.now()
     repo.update(user)
-    return {**ai_quota_service.get_status(user), "ai_key": _ai_key_info(user)}
+    return _status_payload(session, user)

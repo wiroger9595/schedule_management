@@ -10,7 +10,7 @@ from ..models.enums import Status
 from ..models.schedule import Schedule
 from ..models.user_device import UserDevice
 from .push_service import push_service
-from .reminder_service import ReminderService
+from .reminder_service import TAIPEI, ReminderService
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,18 @@ class ReminderScheduler:
         Schedule a single reminder notification to fire at run_date.
         reminder_type is one of REMINDER_TYPES and selects which message gets sent.
         """
+        job_id = f"reminder-{schedule_id}-{reminder_type}"
+
+        # Drop the old job BEFORE deciding whether the new time is still worth
+        # scheduling. The other order leaves a stale job behind whenever a
+        # reschedule lands on an already-passed moment (e.g. a meeting moved from
+        # tomorrow to ten minutes from now) — it would still fire at the old time.
+        try:
+            self.scheduler.remove_job(job_id)
+            logger.info(f"Removed existing job {job_id}")
+        except Exception:
+            pass
+
         if not run_date:
             logger.info(f"Skip {reminder_type} reminder for {schedule_id}: no run_date")
             return
@@ -56,15 +68,6 @@ class ReminderScheduler:
                 f"Skip {reminder_type} reminder for {schedule_id}: {run_date} already passed"
             )
             return
-
-        job_id = f"reminder-{schedule_id}-{reminder_type}"
-
-        # Remove existing job if it exists (for rescheduling)
-        try:
-            self.scheduler.remove_job(job_id)
-            logger.info(f"Removed existing job {job_id}")
-        except Exception:
-            pass
 
         try:
             self.scheduler.add_job(
@@ -88,7 +91,10 @@ class ReminderScheduler:
             "before_start",
         )
         self.schedule_reminder(
-            schedule.schedule_id, schedule.reminder_leave_by_time, user_id, "leave"
+            schedule.schedule_id,
+            ReminderService._as_datetime(schedule.reminder_leave_by_time),
+            user_id,
+            "leave",
         )
         self.schedule_reminder(
             schedule.schedule_id,
@@ -188,10 +194,13 @@ class ReminderScheduler:
             with Session(engine) as session:
                 # meeting_start_time may be VARCHAR in some environments
                 # (schema drift) — cast to compare, same as find_overlapping.
+                # meeting_start_time is a Taipei wall clock, so compare it against
+                # Taipei's "now" — datetime.now() would be 8 hours off on a UTC host.
+                now_taipei = datetime.now(TAIPEI).replace(tzinfo=None)
                 stmt = (
                     select(Schedule)
                     .where(Schedule.status != Status.CANCEL.value)
-                    .where(func.cast(Schedule.meeting_start_time, TIMESTAMP) > datetime.now())
+                    .where(func.cast(Schedule.meeting_start_time, TIMESTAMP) > now_taipei)
                 )
                 for schedule in session.exec(stmt).all():
                     self.schedule_all_reminders(schedule, schedule.user_id)

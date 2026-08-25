@@ -310,6 +310,12 @@ migrations = [
     f"ALTER TABLE {s}.users ADD COLUMN IF NOT EXISTS ai_base_url VARCHAR(500);",
     f"ALTER TABLE {s}.users ADD COLUMN IF NOT EXISTS ai_model VARCHAR(200);",
     f"ALTER TABLE {s}.users ADD COLUMN IF NOT EXISTS ai_api_key_enc VARCHAR(1000);",
+
+    # ── 個人預設值（建立行程時套用）────────────────────────────────────────────
+    f"ALTER TABLE {s}.users ADD COLUMN IF NOT EXISTS default_transport_mode VARCHAR(20) DEFAULT 'car';",
+    f"ALTER TABLE {s}.users ADD COLUMN IF NOT EXISTS default_duration_minutes INT DEFAULT 60;",
+    f"ALTER TABLE {s}.users ADD COLUMN IF NOT EXISTS default_reminder_before_start_minutes INT DEFAULT 60;",
+    f"ALTER TABLE {s}.users ADD COLUMN IF NOT EXISTS default_reminder_before_leave_minutes INT DEFAULT 60;",
 ]
 
 with engine.connect() as conn:

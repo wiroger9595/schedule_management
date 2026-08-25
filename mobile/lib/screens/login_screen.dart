@@ -52,18 +52,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _loginApple() async {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    try {
-      bool success = await auth.appleLogin();
-      if (success && mounted) Navigator.pushReplacementNamed(context, '/');
-    } catch (e) {
-      if (!mounted) return;
-      String errorMessage = e.toString().replaceFirst('Exception: ', '');
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Apple 登入出錯: $errorMessage')));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
@@ -159,20 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ],
                     ),
                     const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _SocialButton(
-                          onTap: _loginGoogle,
-                          child: buildGoogleSignInButton(_loginGoogle),
-                        ),
-                        const SizedBox(width: 16),
-                        _SocialButton(
-                          onTap: _loginApple,
-                          child: const Icon(Icons.apple, size: 30, color: Colors.black),
-                        ),
-                      ],
-                    ),
+                    buildGoogleSignInButton(_loginGoogle),
 
                     const SizedBox(height: 40),
                     // Sign up link
@@ -232,29 +207,6 @@ class _AppLogo extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SocialButton extends StatelessWidget {
-  final VoidCallback onTap;
-  final Widget child;
-  const _SocialButton({required this.onTap, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          shape: BoxShape.circle,
-          border: Border.all(color: AppTheme.border, width: 1.5),
-        ),
-        child: Center(child: child),
-      ),
     );
   }
 }

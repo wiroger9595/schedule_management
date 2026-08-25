@@ -12,15 +12,16 @@ import socket
 from typing import Optional, Tuple
 from urllib.parse import urlparse
 
-from openai import OpenAI
+from openai import APIConnectionError, APIResponseValidationError, APIStatusError, OpenAI
+from pydantic import ValidationError
 
 from ..core.crypto import decrypt
 from ..models.user import User
 
 logger = logging.getLogger(__name__)
 
-# 驗證時打一次真的 completion，模型冷啟動有時很慢，但也不能讓 API 卡太久
-VERIFY_TIMEOUT_SECONDS = 20.0
+# 驗證只打 GET /models，不跑推論，所以不必為模型冷啟動留餘裕
+VERIFY_TIMEOUT_SECONDS = 10.0
 
 
 def normalize_base_url(raw: str) -> str:
@@ -58,28 +59,39 @@ def _reject_internal_host(hostname: str):
 
 def verify_credentials(base_url: str, api_key: str, model: str) -> Tuple[bool, Optional[str]]:
     """
-    實際呼叫一次，確認 key / model 組合可用。回傳 (成功, 錯誤訊息)。
+    用 GET /models 確認 key / model 組合可用，回傳 (成功, 錯誤訊息)。
     存進 DB 前一定要跑這個，否則用戶要等到聊天時才發現填錯。
+
+    刻意不打 chat.completions：那會受模型冷啟動、thinking 預算影響而超時，
+    還要花用戶的 token，但能得到的結論跟 /models 一樣（key 有效、模型存在）。
     """
     try:
         client = OpenAI(api_key=api_key, base_url=base_url, timeout=VERIFY_TIMEOUT_SECONDS)
-        client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": "hi"}],
-            max_tokens=1,
-        )
+        model_ids = [m.id for m in client.models.list().data]
+    except APIStatusError as e:
+        if e.status_code in (401, 403):
+            return False, "API key 無效"
+        if e.status_code == 429:
+            return False, "這個 key 目前已達供應商的速率上限，請稍後再試"
+        # 自架端點 / 代理常常沒實作 /models，不該因此擋掉一組其實能用的設定
+        if e.status_code == 404:
+            logger.info(f"[BYOK] {base_url} 沒有 /models，略過模型檢查")
+            return True, None
+        return False, f"連線失敗：{str(e)[:100]}"
+    except APIConnectionError as e:
+        return False, f"連線失敗：{str(e)[:100]}"
+    except (APIResponseValidationError, ValidationError) as e:
+        # 回得出東西但不是標準格式，同樣視為「這家不支援 /models」
+        logger.info(f"[BYOK] {base_url} 的 /models 格式非標準，略過模型檢查：{str(e)[:200]}")
         return True, None
     except Exception as e:
-        err = str(e)
-        low = err.lower()
-        if "401" in err or "invalid_api_key" in low or "unauthorized" in low:
-            return False, "API key 無效"
-        if "404" in err or "model_not_found" in low or "does not exist" in low:
-            return False, f"找不到模型 {model}，請確認模型名稱"
-        if "429" in err:
-            return False, "這個 key 目前已達供應商的速率上限，請稍後再試"
-        logger.info(f"[BYOK] verify failed: {err[:200]}")
-        return False, f"連線失敗：{err[:100]}"
+        logger.info(f"[BYOK] verify failed: {str(e)[:200]}")
+        return False, f"連線失敗：{str(e)[:100]}"
+
+    # 清單是空的（部分代理如此）就沒得比對，別誤擋
+    if model_ids and not any(mid.lower() == model.lower() for mid in model_ids):
+        return False, f"找不到模型 {model}，請確認模型名稱"
+    return True, None
 
 
 def build_provider(user: User) -> Optional[tuple]:

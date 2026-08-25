@@ -18,7 +18,6 @@ class OAuthRequest(BaseModel):
     email: str
     name: Optional[str] = None
     id_token: Optional[str] = None
-    identityToken: Optional[str] = None
 
 
 class ForgotPasswordRequest(BaseModel):

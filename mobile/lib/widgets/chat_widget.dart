@@ -34,7 +34,8 @@ class ChatWidgetState extends State<ChatWidget> {
   final List<Map<String, String>> _conversationHistory = [];
   List<Map<String, dynamic>> _scheduleList = [];
 
-  void clearChat() {
+  /// noticeKey 讓確認卡的「取消」也能重用這條路徑（取消 = 整段對話收掉重來）
+  void clearChat({String noticeKey = 'chatCleared'}) {
     setState(() {
       _controller.clear();
       _messages.clear();
@@ -45,7 +46,7 @@ class ChatWidgetState extends State<ChatWidget> {
     });
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('chatCleared'.tr())),
+        SnackBar(content: Text(noticeKey.tr())),
       );
     }
     // 同步清除 server-side Redis history
@@ -544,7 +545,7 @@ class ChatWidgetState extends State<ChatWidget> {
       if (mounted) {
         final aiReply = data['ai_reply'] as String? ?? '';
 
-        // 免費額度：後端每次都回最新剩餘次數，用完則改顯示升級卡片
+        // 行程額度：後端每次都回最新剩餘數量，用完則改顯示升級卡片
         context.read<SubscriptionProvider>().applyChatQuota(data['quota_remaining'] as int?);
         if (data['quota_exceeded'] == true) {
           setState(() {
@@ -606,12 +607,7 @@ class ChatWidgetState extends State<ChatWidget> {
                   }
                   _sendMessage(text: 'confirmDelete'.tr(), confirmDelete: true);
                 },
-                onCancel: () {
-                  _currentContext = null;
-                  setState(() {
-                    _messages.add(ChatMessage(text: 'deleteCancelled'.tr(), isUser: false));
-                  });
-                },
+                onCancel: () => clearChat(noticeKey: 'deleteCancelled'),
               ),
             );
           } else if (data['needs_time_input'] == true) {
@@ -627,12 +623,7 @@ class ChatWidgetState extends State<ChatWidget> {
                 onConfirm: () {
                   _sendMessage(confirmPastEdit: true);
                 },
-                onCancel: () {
-                  _currentContext = null;
-                  setState(() {
-                    _messages.add(ChatMessage(text: 'editCancelled'.tr(), isUser: false));
-                  });
-                },
+                onCancel: () => clearChat(noticeKey: 'editCancelled'),
               ),
             );
           } else if (data['conflict'] != null) {
@@ -832,10 +823,7 @@ class ChatWidgetState extends State<ChatWidget> {
           final display = '時間改到${picked.year}年${picked.month}月${picked.day}日 $period$displayHour點$minStr';
           _sendMessage(text: display, confirmTimeInput: true, newStartTime: picked.toIso8601String());
         },
-        onCancel: () {
-          _currentContext = null;
-          setState(() => _messages.add(ChatMessage(text: 'editCancelled'.tr(), isUser: false)));
-        },
+        onCancel: () => clearChat(noticeKey: 'editCancelled'),
       ));
     });
     _scrollToBottom();
@@ -860,10 +848,7 @@ class ChatWidgetState extends State<ChatWidget> {
             _sendMessage(text: address);
           }
         },
-        onCancel: () {
-          _currentContext = null;
-          setState(() => _messages.add(ChatMessage(text: 'editCancelled'.tr(), isUser: false)));
-        },
+        onCancel: () => clearChat(noticeKey: 'editCancelled'),
       ));
     });
     _scrollToBottom();
@@ -960,20 +945,12 @@ class ChatWidgetState extends State<ChatWidget> {
                                             _messages.add(EditOptionsMessage(
                                               onEditTime: _showTimePickerForEdit,
                                               onEditLocation: _showLocationPickerForEdit,
-                                              onCancel: () {
-                                                _currentContext = null;
-                                                setState(() => _messages.add(ChatMessage(text: 'editCancelled'.tr(), isUser: false)));
-                                              },
+                                              onCancel: () => clearChat(noticeKey: 'editCancelled'),
                                             ));
                                           });
                                           _scrollToBottom();
                                         },
-                                        onCancel: () {
-                                          _currentContext = null;
-                                          setState(() {
-                                            _messages.add(ChatMessage(text: 'editCancelled'.tr(), isUser: false));
-                                          });
-                                        },
+                                        onCancel: () => clearChat(noticeKey: 'editCancelled'),
                                       ));
                                     });
                                     _scrollToBottom();
@@ -1011,22 +988,12 @@ class ChatWidgetState extends State<ChatWidget> {
                                                 };
                                                 _sendMessage(confirmDelete: true);
                                               },
-                                              onCancel: () {
-                                                _currentContext = null;
-                                                setState(() {
-                                                  _messages.add(ChatMessage(text: 'deleteCancelled'.tr(), isUser: false));
-                                                });
-                                              },
+                                              onCancel: () => clearChat(noticeKey: 'deleteCancelled'),
                                             ));
                                           });
                                           _scrollToBottom();
                                         },
-                                        onCancel: () {
-                                          _currentContext = null;
-                                          setState(() {
-                                            _messages.add(ChatMessage(text: 'deleteCancelled'.tr(), isUser: false));
-                                          });
-                                        },
+                                        onCancel: () => clearChat(noticeKey: 'deleteCancelled'),
                                       ));
                                     });
                                     _scrollToBottom();
@@ -2701,14 +2668,20 @@ class _InviteCardState extends State<InviteCard> {
   }
 }
 
-/// 免費額度用完時的升級卡片
+/// 行程數量達上限時的卡片：清掉舊行程，或訂閱解除上限
 class QuotaExceededMessage extends StatelessWidget {
   final VoidCallback onUpgrade;
 
-  const QuotaExceededMessage({super.key, required this.onUpgrade});
+  const QuotaExceededMessage({
+    super.key,
+    required this.onUpgrade,
+  });
 
   @override
   Widget build(BuildContext context) {
+    // pro 不限行程數，理論上不會看到這張卡；真的看到就只提示清理，不叫他再訂閱
+    final isPro = context.watch<SubscriptionProvider>().isPro;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
       child: Card(
@@ -2721,7 +2694,7 @@ class QuotaExceededMessage extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.auto_awesome_rounded, color: Colors.amber, size: 20),
+                  const Icon(Icons.event_busy_rounded, color: Colors.amber, size: 20),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -2733,14 +2706,17 @@ class QuotaExceededMessage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'quotaExceededHint'.tr(),
+                (isPro ? 'quotaExceededHintPro' : 'quotaExceededHint').tr(),
                 style: TextStyle(color: Colors.grey[700], fontSize: 13),
               ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: onUpgrade,
-                child: Text('upgrade'.tr()),
-              ),
+              if (!isPro) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: onUpgrade,
+                  icon: const Icon(Icons.all_inclusive_rounded, size: 18),
+                  label: Text('upgrade'.tr()),
+                ),
+              ],
             ],
           ),
         ),

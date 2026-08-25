@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import '../models/schedule.dart';
 import '../models/todo_comment.dart';
 import '../config/app_config.dart';
@@ -333,6 +334,38 @@ class ApiService {
     }
   }
 
+  /// 上傳頭像，回傳新的圖片 URL。設定頁和個人資料編輯頁共用。
+  Future<String> uploadProfilePhoto(Uint8List bytes, String filename) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/users/upload-photo'),
+    );
+    final headers = await getHeaders();
+    // multipart 的 content-type 要由 http 自己帶 boundary，不能沿用 getHeaders 的 json
+    headers.remove('Content-Type');
+    request.headers.addAll(headers);
+    request.files.add(http.MultipartFile.fromBytes(
+      'file',
+      bytes,
+      filename: filename,
+      contentType: MediaType.parse(
+        filename.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg',
+      ),
+    ));
+
+    final response = await http.Response.fromStream(await request.send());
+    if (response.statusCode == 200) {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      return body['photo_url'] as String;
+    } else if (response.statusCode == 401) {
+      await _authService.logout();
+      onUnauthorized.add(null);
+      throw Exception('Unauthorized');
+    } else {
+      throw Exception('Failed to upload photo: ${response.statusCode}');
+    }
+  }
+
   Future<Map<String, dynamic>> updateMyProfile(
       Map<String, dynamic> data) async {
     final response = await http.patch(
@@ -492,12 +525,17 @@ class ApiService {
     }
   }
 
+  /// [radius]: half-diagonal of the visible map region in metres — the search
+  /// starts inside that circle and only expands outward if it comes up short.
   Future<List<Map<String, dynamic>>> searchPlaces(
-      String query, double? lat, double? lon) async {
+      String query, double? lat, double? lon, {double? radius}) async {
     final headers = await getHeaders();
     String url = '$baseUrl/estimate/search?q=$query';
     if (lat != null && lon != null) {
       url += '&lat=$lat&lon=$lon';
+      if (radius != null) {
+        url += '&radius=${radius.round()}';
+      }
     }
 
     final response = await http.get(

@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../services/api_service.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/subscription_provider.dart';
@@ -22,6 +24,14 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String _defaultSending = 'line';
+  String _transportMode = 'car';
+  int _duration = 60;
+  int _beforeStart = 60;
+  int _beforeLeave = 60;
+
+  // 分鐘數選項；提醒用的間隔比行程長度密，因為多數人只調到 15/30 分
+  static const _durationOptions = [30, 60, 90, 120, 180, 240];
+  static const _reminderOptions = [10, 15, 30, 60, 120];
 
   static const _languages = [
     {'label': '繁體中文', 'locale': Locale('zh', 'TW')},
@@ -38,6 +48,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     {'status': ScheduleStatus.cancel,      'label': 'statusCancelled'.tr()},
   ];
 
+  // value 要跟 add_schedule_screen.transportModes 一致，後端也用同一組
+  List<Map<String, String>> get _transportItems => [
+    {'value': 'car',        'label': 'car'.tr()},
+    {'value': 'motorcycle', 'label': 'motorcycle'.tr()},
+    {'value': 'transit',    'label': 'transit'.tr()},
+    {'value': 'bike',       'label': 'bicycle'.tr()},
+    {'value': 'walk',       'label': 'walkMode'.tr()},
+  ];
+
+  static String _minutesLabel(int minutes) {
+    if (minutes < 60) return '$minutes ${'minutes'.tr()}';
+    final hours = minutes / 60;
+    final text = hours == hours.roundToDouble()
+        ? '${hours.round()}'
+        : hours.toStringAsFixed(1);
+    return '$text ${'hours'.tr()}';
+  }
+
   List<Map<String, String>> get _notificationItems => [
     {'value': 'line',  'label': 'notificationLine'.tr()},
     {'value': 'sms',   'label': 'notificationSMSShort'.tr()},
@@ -49,8 +77,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final sending = context.read<AuthProvider>().user?['default_sending'];
+      final user = context.read<AuthProvider>().user;
+      final sending = user?['default_sending'];
       if (sending != null && sending is String) setState(() => _defaultSending = sending);
+      setState(() {
+        _transportMode = user?['default_transport_mode'] as String? ?? 'car';
+        _duration      = user?['default_duration_minutes'] as int? ?? 60;
+        _beforeStart   = user?['default_reminder_before_start_minutes'] as int? ?? 60;
+        _beforeLeave   = user?['default_reminder_before_leave_minutes'] as int? ?? 60;
+      });
       context.read<SubscriptionProvider>().refresh();
     });
   }
@@ -67,10 +102,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// 樂觀更新 UI，存失敗就退回 server 上的值（同 _setNotificationMethod 的處理）
+  Future<void> _savePref(String field, Object value, void Function(Object?) apply) async {
+    final auth = context.read<AuthProvider>();
+    final previous = auth.user?[field];
+    setState(() => apply(value));
+    try {
+      await auth.updateProfile({field: value});
+    } catch (_) {
+      if (mounted) setState(() => apply(previous));
+    }
+  }
+
   /// pro 用自己的 key → 不限次數；free → 顯示本月還剩幾次
   String _planValue(SubscriptionProvider subscription) {
-    if (subscription.usingOwnKey) return 'subscriptionProUnlimited'.tr();
-    if (subscription.isPro) return 'subscriptionProNoKey'.tr();
+    // BYOK 只影響 AI token 誰出錢，不影響行程數量上限，所以這裡不看 usingOwnKey
+    if (subscription.isPro) return 'subscriptionPro'.tr();
     final remaining = subscription.remaining;
     if (remaining == null) return 'subscriptionFree'.tr();
     return 'subscriptionFreeRemaining'.tr(namedArgs: {'count': '$remaining'});
@@ -98,6 +145,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final visibleCount = _statusItems(context).where((i) => settings.isVisible(i['status']!)).length;
     final totalCount   = _statusItems(context).length;
+
+    final currentTransportLabel = _transportItems
+        .firstWhere((t) => t['value'] == _transportMode, orElse: () => _transportItems.first)['label']!;
 
     final currentNotifLabel = _notificationItems
         .firstWhere((n) => n['value'] == _defaultSending, orElse: () => _notificationItems.first)['label']!;
@@ -156,17 +206,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _planValue(subscription),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaywallScreen())),
               ),
-              if (subscription.isPro) ...[
-                const Divider(height: 1, indent: 56),
-                _SettingsTile(
-                  icon: Icons.key_rounded,
-                  label: 'aiKeySettings'.tr(),
-                  value: subscription.hasAiKey
-                      ? subscription.aiKey['model'] as String?
-                      : 'aiKeyNotSet'.tr(),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiKeyScreen())),
-                ),
-              ],
+              const Divider(height: 1, indent: 56),
+              // BYOK 不分方案都能設，免費額度用完的人靠這個繼續用
+              _SettingsTile(
+                icon: Icons.key_rounded,
+                label: 'aiKeySettings'.tr(),
+                value: subscription.hasAiKey
+                    ? subscription.aiKey['model'] as String?
+                    : 'aiKeyNotSet'.tr(),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiKeyScreen())),
+              ),
             ]),
           ),
 
@@ -181,6 +230,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => _showNotifPicker(context),
               ),
             ]),
+          ),
+
+          // ── Schedule defaults section ─────────────────────
+          SliverToBoxAdapter(child: _SectionLabel('DEFAULTS')),
+          SliverToBoxAdapter(
+            child: _SettingsCard(children: [
+              _SettingsTile(
+                icon: Icons.directions_car_outlined,
+                label: 'defaultTransportMode'.tr(),
+                value: currentTransportLabel,
+                onTap: () => _showPicker<String>(
+                  title: 'defaultTransportMode'.tr(),
+                  values: _transportItems.map((t) => t['value']!).toList(),
+                  selected: _transportMode,
+                  labelOf: (v) => _transportItems
+                      .firstWhere((t) => t['value'] == v)['label']!,
+                  onSelected: (v) => _savePref(
+                    'default_transport_mode', v,
+                    (raw) => _transportMode = raw as String? ?? 'car',
+                  ),
+                ),
+              ),
+              const Divider(height: 1, indent: 56),
+              _SettingsTile(
+                icon: Icons.schedule_outlined,
+                label: 'defaultDuration'.tr(),
+                value: _minutesLabel(_duration),
+                onTap: () => _showPicker<int>(
+                  title: 'defaultDuration'.tr(),
+                  values: _durationOptions,
+                  selected: _duration,
+                  labelOf: _minutesLabel,
+                  onSelected: (v) => _savePref(
+                    'default_duration_minutes', v,
+                    (raw) => _duration = raw as int? ?? 60,
+                  ),
+                ),
+              ),
+              const Divider(height: 1, indent: 56),
+              _SettingsTile(
+                icon: Icons.notifications_active_outlined,
+                label: 'reminderBeforeStart'.tr(),
+                value: _minutesLabel(_beforeStart),
+                onTap: () => _showPicker<int>(
+                  title: 'reminderBeforeStart'.tr(),
+                  values: _reminderOptions,
+                  selected: _beforeStart,
+                  labelOf: _minutesLabel,
+                  onSelected: (v) => _savePref(
+                    'default_reminder_before_start_minutes', v,
+                    (raw) => _beforeStart = raw as int? ?? 60,
+                  ),
+                ),
+              ),
+              const Divider(height: 1, indent: 56),
+              _SettingsTile(
+                icon: Icons.directions_walk_rounded,
+                label: 'reminderBeforeLeave'.tr(),
+                value: _minutesLabel(_beforeLeave),
+                onTap: () => _showPicker<int>(
+                  title: 'reminderBeforeLeave'.tr(),
+                  values: _reminderOptions,
+                  selected: _beforeLeave,
+                  labelOf: _minutesLabel,
+                  onSelected: (v) => _savePref(
+                    'default_reminder_before_leave_minutes', v,
+                    (raw) => _beforeLeave = raw as int? ?? 60,
+                  ),
+                ),
+              ),
+            ]),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Text(
+                'defaultsAppliedHint'.tr(),
+                style: const TextStyle(fontSize: 12, color: AppTheme.textSecond),
+              ),
+            ),
           ),
 
           // ── Privacy section ───────────────────────────────
@@ -282,6 +411,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _showPicker<T>({
+    required String title,
+    required List<T> values,
+    required T selected,
+    required String Function(T) labelOf,
+    required ValueChanged<T> onSelected,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            ),
+            ...values.map((value) {
+              final isSelected = value == selected;
+              return ListTile(
+                title: Text(labelOf(value), style: TextStyle(fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal)),
+                trailing: isSelected ? const Icon(Icons.check_rounded, color: AppTheme.primary) : null,
+                onTap: () {
+                  if (!isSelected) onSelected(value);
+                  Navigator.pop(context);
+                },
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showStatusFilter(BuildContext context, SettingsProvider settings) {
     showModalBottomSheet(
       context: context,
@@ -316,7 +481,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 // ── Sub-widgets ────────────────────────────────────────────────────────────────
 
-class _ProfileHeader extends StatelessWidget {
+class _ProfileHeader extends StatefulWidget {
+  @override
+  State<_ProfileHeader> createState() => _ProfileHeaderState();
+}
+
+class _ProfileHeaderState extends State<_ProfileHeader> {
+  bool _isUploading = false;
+
+  /// 直接從設定頁換頭像：選圖 → 上傳 → 重抓 profile 讓所有頭像一起換掉
+  Future<void> _changePhoto() async {
+    if (_isUploading) return;
+
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 800,
+      maxHeight: 800,
+      imageQuality: 85,
+    );
+    if (picked == null) return;
+
+    setState(() => _isUploading = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      await ApiService().uploadProfilePhoto(bytes, picked.name);
+      if (!mounted) return;
+      // upload-photo 只回 URL，profile 要重抓才會更新 AuthProvider.user
+      await context.read<AuthProvider>().fetchUserProfile();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('profileUpdated'.tr())),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('imageUploadFailed'.tr())),
+      );
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
@@ -343,10 +548,39 @@ class _ProfileHeader extends StatelessWidget {
                       border: Border.all(color: AppTheme.primary, width: 3),
                     ),
                     child: GestureDetector(
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileScreen())),
+                      onTap: _changePhoto,
                       child: UserAvatar(radius: 43, imageUrl: image),
                     ),
                   ),
+                  if (_isUploading)
+                    Container(
+                      width: 90,
+                      height: 90,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.black38,
+                      ),
+                      child: const Center(
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      ),
+                    )
+                  else
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: GestureDetector(
+                        onTap: _changePhoto,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppTheme.surface, width: 2),
+                          ),
+                          child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),

@@ -3,7 +3,6 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_service.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
 
@@ -24,9 +23,6 @@ class AuthService {
       defaultValue: '200440251043-ro7dokuob1oc08jbl04fnage0k3iegd7.apps.googleusercontent.com');
   static const String _iosClientId = String.fromEnvironment('IOS_CLIENT_ID',
       defaultValue: '200440251043-b4g319nurnqt9483nh963qo1gqarqpi7.apps.googleusercontent.com');
-  // Apple Services ID used for Sign in with Apple on Android (web redirect flow).
-  static const String _androidServiceId = String.fromEnvironment('ANDROID_SERVICE_ID',
-      defaultValue: '');
 
   late final GoogleSignIn _googleSignIn = GoogleSignIn(
     scopes: ['email', 'profile'],
@@ -109,43 +105,6 @@ class AuthService {
       }
     } catch (e) {
       debugPrint('Error processing Google account: $e');
-      rethrow;
-    }
-  }
-
-  Future<bool> signInWithApple() async {
-    try {
-      final credential = await SignInWithApple.getAppleIDCredential(
-        scopes: [
-          AppleIDAuthorizationScopes.email,
-          AppleIDAuthorizationScopes.fullName,
-        ],
-        webAuthenticationOptions: WebAuthenticationOptions(
-          clientId: (!kIsWeb && Platform.isAndroid) ? _androidServiceId : _iosClientId,
-          redirectUri: Uri.parse('https://schedule-management-mu.vercel.app/api/auth/apple/callback'),
-        ),
-      );
-
-      final response = await http.post(
-        Uri.parse('${ApiService.baseUrl}/auth/apple'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'sub': credential.userIdentifier,
-          'email': credential.email,
-          'name': '${credential.givenName} ${credential.familyName}',
-          'identityToken': credential.identityToken,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        await storage.write(key: 'jwt_token', value: data['access_token']);
-        return true;
-      } else {
-        throw Exception('Apple Login Server Error: ${response.statusCode}');
-      }
-    } catch (e) {
-      debugPrint('Apple Error: $e');
       rethrow;
     }
   }

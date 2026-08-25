@@ -105,30 +105,6 @@ def google_auth(data: OAuthRequest, session: Session = Depends(get_session)):
     redis_client.store_token(user.user_id, access_token)
     return {"access_token": access_token}
 
-@router.post("/apple")
-def apple_auth(data: OAuthRequest, session: Session = Depends(get_session)):
-    from ...core.oauth_verify import verify_apple_identity_token
-    verify_apple_identity_token(data.identityToken, data.sub, data.email)
-
-    apple_id = data.sub
-    email = data.email
-    
-    repo = UserRepository(session)
-    user = session.exec(select(User).where(User.apple_id == apple_id)).first()
-    
-    if not user:
-        user = repo.get_by_email(email)
-        if user:
-            user.apple_id = apple_id
-            repo.update(user)
-        else:
-            user = User(email=email, apple_id=apple_id, full_name=data.name)
-            repo.create(user)
-    
-    access_token = create_access_token(data={"sub": user.user_id})
-    redis_client.store_token(user.user_id, access_token)
-    return {"access_token": access_token}
-
 @router.post("/logout")
 def logout(auth: HTTPAuthorizationCredentials = Security(security)):
     try:

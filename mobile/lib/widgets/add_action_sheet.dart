@@ -37,7 +37,7 @@ class AddActionSheet {
                   child: Icon(Icons.smart_toy, color: Colors.black87),
                 ),
                 title: Text(
-                  'AI 助手 (AI Chatbot)',
+                  'aiChat'.tr(),
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text('aiAssistantSubtitle'.tr()),

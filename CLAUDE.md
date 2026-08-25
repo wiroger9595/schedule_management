@@ -2,12 +2,12 @@
 
 ## Project Overview
 AI-powered schedule management app. Flutter mobile + FastAPI backend + PostgreSQL.
-AI chat (LangGraph + GLM-4.7 via Cerebras) helps users create schedules in Chinese.
+AI chat (LangGraph + gpt-oss-120b via Cerebras) helps users create schedules in Chinese.
 
 ## Stack
 - **Backend**: FastAPI, SQLModel, PostgreSQL, LangGraph, HERE API, Firebase Admin (FCM)
 - **Mobile**: Flutter, Provider, easy_localization, firebase_messaging, url_launcher, geolocator
-- **AI**: Cerebras API → `zai-glm-4.7`, LangGraph StateGraph
+- **AI**: Cerebras API → `gpt-oss-120b`, LangGraph StateGraph
 
 ## Key Files — Read These Before Editing
 
@@ -46,7 +46,9 @@ User message
 - `User`: user_id, email, full_name, fcm_token, profile_image_path
 
 ## Schedule Status Values (ScheduleStatus constants)
-`P`=pending, `AT`=attend, `NG`=notGoing, `A`=active, `NA`=notAttended, `C`=cancel, `CS`=comingSoon
+`PD`=pending, `AT`=active, `AD`=attend, `NG`=notGoing, `NA`=notAttended, `CL`=cancel, `CS`=comingSoon
+Defined in `mobile/lib/utils/constants.dart` (ScheduleStatus) and `server/app/models/enums.py` (Status) — keep both in sync.
+`attend.status` is a SEPARATE, smaller set (`P`/`AT`/`NG`) — do not apply Schedule status values to it.
 
 ## Conventions
 - Backend migrations: add column in model → add to `run_migration.py` → run script

@@ -1,14 +1,23 @@
 import os
 import json
+from dataclasses import replace
 from datetime import datetime
 from typing import Dict, Optional, Literal, List
 from dotenv import load_dotenv
 from openai import OpenAI
 from pydantic import BaseModel, Field
 import logging
+
+from .model_profile import CallOptions, classify_failure, profile_for
+
 logger = logging.getLogger(__name__)
 
 load_dotenv()
+
+# 沒有 tool schema 可依循時，輸出格式只能寫在 prompt 裡
+_JSON_FORMAT_NOTE = ('請以 JSON 回應，格式：{"intent":"create|edit|delete",'
+                     '"target_schedule_id":null,"updated_data":{},'
+                     '"is_complete":false,"reply":"回覆內容"}')
 
 
 def _log_usage(response, label: str, pre_intent: Optional[str],
@@ -85,23 +94,32 @@ class AIService:
         self._providers: List[tuple] = []  # (client, model_name, label)
 
         # ── Provider cascade（按中文品質排序，避免「成中天」幻覺）─────────────
-        # 1. Cerebras GLM-4.7：中文原生模型，主力
-        #    （2026-07 更新：Cerebras 已下架全部 Qwen 模型，
-        #      qwen-3-235b-a22b-instruct-2507 會 404，改用 zai-glm-4.7）
-        # 2. Gemini Flash：中文好，備援
-        # 3. HuggingFace Qwen-7B：中文還可以，但小模型偶爾亂碼，最終備援
+        # 1. Cerebras gpt-oss-120b：主力。2026-08 用 tests/ai_cases.py 全 15 個
+        #    case 實測 15/15，繁中與 tool calling 都乾淨
+        # 2. Cerebras gemma-4-31b：同樣 15/15，冷啟動比 120b 快，同一把 key
+        # 3. Gemini：跨供應商備援，model 名稱由 GEMINI_MODEL 指定（見下方）
+        # 4. HuggingFace Qwen-7B：中文還可以，但小模型偶爾亂碼，最終備援
         # ❌ 移除 Groq Llama 3.3：中文會幻覺亂碼（「英丽地區」「成中天」等）
+        #
+        # 2026-08 更新：Cerebras 下架 zai-glm-4.7（model_archived），
+        # Google 下架 gemini-2.0-flash。模型名稱寫死在 code 裡就是會這樣被下架
+        # 打死，改之前先 `client.models.list()` 確認帳號當下有什麼。
         if cerebras_key:
-            self._providers.append((
-                OpenAI(api_key=cerebras_key, base_url="https://api.cerebras.ai/v1"),
-                "zai-glm-4.7", "Cerebras/zai-glm-4.7",
-            ))
-        if gemini_key:
+            _cerebras = OpenAI(api_key=cerebras_key, base_url="https://api.cerebras.ai/v1")
+            for _m in ("gpt-oss-120b", "gemma-4-31b"):
+                self._providers.append((_cerebras, _m, f"Cerebras/{_m}"))
+
+        # Gemini 的 model 名稱不寫死：上一版就是被寫死的 gemini-2.0-flash 下架
+        # 打死的。沒設 GEMINI_MODEL 就不註冊，免得整條 cascade 卡在必定 404 的一格。
+        gemini_model = os.getenv("GEMINI_MODEL")
+        if gemini_key and gemini_model:
             self._providers.append((
                 OpenAI(api_key=gemini_key,
                        base_url="https://generativelanguage.googleapis.com/v1beta/openai/"),
-                "gemini-2.0-flash", "Gemini/gemini-2.0-flash",
+                gemini_model, f"Gemini/{gemini_model}",
             ))
+        elif gemini_key:
+            logger.info("[AIService] 有 GEMINI_API_KEY 但沒設 GEMINI_MODEL → 跳過 Gemini")
 
         hf_key = os.getenv("HUGGINGFACE_API_KEY")
         if hf_key and InferenceClient:
@@ -204,13 +222,9 @@ class AIService:
         last_err = None
         for _cli, _model, _label in self._providers:
             try:
-                response = _cli.chat.completions.create(
-                    model=_model,
-                    messages=msgs,
-                    temperature=0.1,
-                    response_format={"type": "json_object"},
-                    timeout=8.0,
-                )
+                # 這條路沒有 tool，一律 JSON mode；格式 prompt 裡已經寫了
+                _opts = replace(profile_for(_model), tools_enabled=False)
+                response = self._call_model(_cli, _model, msgs, [], _opts, json_note=None)
                 text = response.choices[0].message.content.strip()
                 return json.loads(text)
             except Exception as e:
@@ -455,6 +469,51 @@ class AIService:
 
         return errors
 
+    # ── Model invocation ─────────────────────────────────────────────────────
+    @staticmethod
+    def _call_model(client, model: str, messages: list, tools: list, opts: CallOptions,
+                    json_note: Optional[str] = _JSON_FORMAT_NOTE):
+        """
+        單一出口，所有 chat.completions.create 都走這裡。
+        參數全部由 opts 決定 —— 寫死在呼叫點就是 BYOK 換模型會爆的原因。
+
+        json_note: 走 JSON path 時補在最後的格式說明。prompt 本身已經寫明格式的
+        呼叫端要傳 None，否則會被這裡的 action schema 蓋掉。
+        """
+        _msgs = opts.apply_no_think(messages)
+        if not opts.tools_enabled and json_note:
+            _msgs = _msgs + [{"role": "system", "content": json_note}]
+        return client.chat.completions.create(
+            model=model, messages=_msgs, **opts.as_kwargs(tools),
+        )
+
+    @staticmethod
+    def _call_huggingface(client, model: str, messages: list):
+        """HF 沒有 tool calling，一律走 JSON；chat_completion 不通再退 text_generation。"""
+        try:
+            resp = client.chat_completion(
+                model=model,
+                messages=messages + [{"role": "system", "content": _JSON_FORMAT_NOTE}],
+                max_tokens=1024,
+                temperature=0.1,
+            )
+            return _MockResponse(resp.choices[0].message.content)
+        except Exception:
+            text_prompt = ""
+            for msg in messages:
+                role = msg.get("role", "user")
+                content = msg.get("content", "")
+                if role == "system":
+                    text_prompt += f"{content}\n\n"
+                elif role == "user":
+                    text_prompt += f"用戶: {content}\n"
+                elif role == "assistant":
+                    text_prompt += f"助手: {content}\n"
+            text_prompt += _JSON_FORMAT_NOTE + "\n\n助手: "
+            return _MockResponse(client.text_generation(
+                text_prompt, max_new_tokens=1024, temperature=0.1,
+            ))
+
     def process_conversation(self, user_message: str, current_context: dict = None,
                              conversation_history: list = None,
                              schedule_list: list = None,
@@ -555,6 +614,7 @@ class AIService:
             user_message=user_message,
             session=session,
             query_embedding=cached_query_embedding,  # 重用 embedding
+            language=language,
         )
 
         # 過濾內部 key（_pre_intent 等）再注入，但保留 hint
@@ -583,12 +643,15 @@ class AIService:
             + [{"role": "user", "content": user_message}]
         )
 
-        import time as _time
         import re as _re
 
         def _strip_thinking(text: str) -> str:
-            """Strip <think>...</think> blocks from Qwen-3 thinking mode output."""
-            return _re.sub(r'<think>[\s\S]*?</think>', '', text).strip()
+            """
+            拔掉 thinking 區塊。標籤名各家不同（Qwen 用 <think>，部分蒸餾模型用
+            <thinking> / <reasoning>），BYOK 的未知模型會吐哪一種無法預先知道，
+            所以整組都清。
+            """
+            return _re.sub(r'<(think|thinking|reasoning)>[\s\S]*?</\1>', '', text).strip()
 
         def _should_skip_provider(err: Exception) -> bool:
             """Return True if we should abandon this provider and try the next one."""
@@ -623,10 +686,6 @@ class AIService:
                 return True
             return False
 
-        def _is_tool_unsupported(err: Exception) -> bool:
-            s = str(err).lower()
-            return any(k in s for k in ("tool", "function_call", "tool_choice"))
-
         def _is_model_unsupported(err: Exception) -> bool:
             """Check if error is due to model/task not being supported (immediate skip, don't retry)."""
             s = str(err)
@@ -638,106 +697,35 @@ class AIService:
         # BYOK 時只用用戶自己的端點，不 fallback 到我們的 key（否則等於免費幫他付錢）
         _providers = providers or self._providers
 
+        _opts = CallOptions()
         for _cli, _model, _label in _providers:
+            _opts = profile_for(_model)
             # force_json 只給 conformance harness 用：支援 tool calling 的 provider
             # 平常永遠不會走到 JSON path，那條路等於沒被測過。
-            use_tool_calling = not force_json
-            for _attempt in range(2):  # max 2 attempts per provider
+            if force_json:
+                _opts = replace(_opts, tools_enabled=False)
+            # 1 次正常 + 最多 4 次參數降級（temperature / tool_choice / tools /
+            # response_format），剛好容納整條降級階梯走完
+            for _attempt in range(5):
                 try:
-                    if _attempt > 0:
-                        _time.sleep(1)
-
-                    # ── HuggingFace special handling ──
-                    if isinstance(_cli, InferenceClient) and InferenceClient:
-                        # Use HuggingFace's chat_completion API (OpenAI-compatible)
-                        try:
-                            response_obj = _cli.chat_completion(
-                                model=_model,
-                                messages=messages + [{
-                                    "role": "system",
-                                    "content": '請以 JSON 回應，格式：{"intent":"create|edit|delete","target_schedule_id":null,"updated_data":{},"is_complete":false,"reply":"回覆內容"}'
-                                }],
-                                max_tokens=1024,
-                                temperature=0.1,
-                            )
-                            # HuggingFace returns dict-like response
-                            response_text = response_obj.choices[0].message.content
-                            response = _MockResponse(response_text)
-                            use_tool_calling = False
-                        except Exception as _hf_err:
-                            # Fallback: try text_generation with plain text prompt
-                            text_prompt = ""
-                            for msg in messages:
-                                role = msg.get("role", "user")
-                                content = msg.get("content", "")
-                                if role == "system":
-                                    text_prompt += f"{content}\n\n"
-                                elif role == "user":
-                                    text_prompt += f"用戶: {content}\n"
-                                elif role == "assistant":
-                                    text_prompt += f"助手: {content}\n"
-
-                            text_prompt += "請以 JSON 回應，格式：{\"intent\":\"create|edit|delete\",\"target_schedule_id\":null,\"updated_data\":{},\"is_complete\":false,\"reply\":\"回覆內容\"}\n\n助手: "
-
-                            response_text = _cli.text_generation(
-                                text_prompt,
-                                max_new_tokens=1024,
-                                temperature=0.1,
-                            )
-
-                            response = _MockResponse(response_text)
-                            use_tool_calling = False
-                    elif use_tool_calling:
-                        _is_qwen3 = "qwen-3" in _model.lower()
-                        # /no_think in the system message is a Qwen-3 chat-template
-                        # directive that disables thinking mode at the tokenizer level,
-                        # reliably across all providers (extra_body is provider-specific
-                        # and Cerebras may silently ignore it).
-                        _msgs = messages
-                        if _is_qwen3 and _msgs and _msgs[0].get("role") == "system":
-                            _msgs = [{"role": "system",
-                                      "content": "/no_think\n" + _msgs[0]["content"]}
-                                     ] + list(_msgs[1:])
-                        _extra = ({"extra_body": {"thinking": {"type": "disabled", "budget_tokens": 0}}}
-                                  if _is_qwen3 else {})
-                        response = _cli.chat.completions.create(
-                            model=_model,
-                            messages=_msgs,
-                            tools=_tools,
-                            tool_choice="required",
-                            temperature=0.1,
-                            timeout=8.0,
-                            **_extra,
-                        )
+                    if InferenceClient and isinstance(_cli, InferenceClient):
+                        response = self._call_huggingface(_cli, _model, messages)
+                        _opts = replace(_opts, tools_enabled=False)
                     else:
-                        _is_qwen3 = "qwen-3" in _model.lower()
-                        _msgs = messages
-                        if _is_qwen3 and _msgs and _msgs[0].get("role") == "system":
-                            _msgs = [{"role": "system",
-                                      "content": "/no_think\n" + _msgs[0]["content"]}
-                                     ] + list(_msgs[1:])
-                        _extra = ({"extra_body": {"thinking": {"type": "disabled", "budget_tokens": 0}}}
-                                  if _is_qwen3 else {})
-                        response = _cli.chat.completions.create(
-                            model=_model,
-                            messages=_msgs + [{
-                                "role": "system",
-                                "content": (
-                                    '請以 JSON 回應，格式：{"intent":"create|edit|delete",'
-                                    '"target_schedule_id":null,"updated_data":{},'
-                                    '"is_complete":false,"reply":"回覆內容"}'
-                                )
-                            }],
-                            temperature=0.1,
-                            response_format={"type": "json_object"},
-                            timeout=8.0,
-                            **_extra,
-                        )
+                        response = self._call_model(_cli, _model, messages, _tools, _opts)
                     logger.info(f"[AIService] Using {_label}")
                     _log_usage(response, _label, _trim_intent or pre_intent, len(_tools))
                     break  # success
                 except Exception as _e:
                     last_exception = _e
+                    # 參數問題優先判：放寬後重打同一個 provider。若讓 skip 先判，
+                    # 含 "unsupported" 的參數錯誤會被當成整家不能用 —— BYOK 只有
+                    # 一個 provider，等於直接回「忙碌中」，永遠走不到 JSON 退路。
+                    _relaxed, _why = classify_failure(_e, _opts)
+                    if _relaxed is not None:
+                        logger.info(f"[AIService] {_label} 降級 {_why}：{str(_e)[:100]}")
+                        _opts = _relaxed
+                        continue
                     if _should_skip_provider(_e):
                         # 模型不支持的錯誤：直接跳過，不重試
                         if _is_model_unsupported(_e):
@@ -750,15 +738,9 @@ class AIService:
                             raise RuntimeError("AI_RATE_LIMITED") from _e
                         logger.info(f"[AIService] {_label} rate limited → fallback to next provider")
                         break  # move to next provider
-                    if use_tool_calling and _is_tool_unsupported(_e):
-                        logger.info(f"[AIService] {_label} no tool support → JSON mode")
-                        use_tool_calling = False
-                        continue
                     # Unknown error — skip provider rather than crash everything
                     logger.info(f"[AIService] {_label} unexpected error, skipping: {str(_e)[:120]}")
                     break
-            else:
-                continue  # inner exhausted without break (shouldn't happen) → next provider
             if response is not None:
                 break  # got response — exit provider loop
         else:
@@ -772,7 +754,7 @@ class AIService:
             tool_calls = getattr(msg, "tool_calls", None)
 
             # ── JSON fallback mode (tool calling not supported) ──────────────
-            if not use_tool_calling or not tool_calls:
+            if not _opts.tools_enabled or not tool_calls:
                 # 優先用 instructor（自動重試 + Pydantic 驗證）
                 _instructor_client = self.instructor_client
                 _instructor_model = self.model_name
@@ -873,19 +855,8 @@ class AIService:
                      f"❌ 上一個工具呼叫有以下錯誤，請重新呼叫正確的工具：\n{_err_str}"},
                 ]
                 try:
-                    _is_qwen3_retry = "qwen-3" in _model.lower()
-                    _retry_msgs_final = _retry_msgs
-                    if _is_qwen3_retry and _retry_msgs_final and _retry_msgs_final[0].get("role") == "system":
-                        _retry_msgs_final = [{"role": "system",
-                                              "content": "/no_think\n" + _retry_msgs_final[0]["content"]}
-                                             ] + list(_retry_msgs_final[1:])
-                    _retry_extra = ({"extra_body": {"thinking": {"type": "disabled", "budget_tokens": 0}}}
-                                    if _is_qwen3_retry else {})
-                    _retry_resp = _cli.chat.completions.create(
-                        model=_model, messages=_retry_msgs_final, tools=_tools,
-                        tool_choice="required", temperature=0.1, timeout=8.0,
-                        **_retry_extra,
-                    )
+                    # 沿用主呼叫最後成功的那組參數，包含已經降級掉的項目
+                    _retry_resp = self._call_model(_cli, _model, _retry_msgs, _tools, _opts)
                     _log_usage(_retry_resp, _label, _trim_intent or pre_intent,
                                len(_tools), phase="validation_retry")
                     _retry_tc = (_retry_resp.choices[0].message.tool_calls or [None])[0]

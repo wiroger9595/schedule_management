@@ -272,6 +272,23 @@ def main() -> None:
     save(m["mono"], SHARED_ICONS / "app_icon_monochrome.png", 1024)
     save(m["bg"], SHARED_BACKGROUNDS / "gradient_navy_2048.png", 2048)
 
+    # ── 網頁 favicon ──────────────────────────────────────────────────
+    # Flutter web 和 landing site 的圖示都從這裡出，不要手動丟 PNG 進那兩個資料夾
+    print("網頁 favicon…")
+    flutter_web = MOBILE / "web"
+    save(m["rounded"], flutter_web / "favicon.png", 32)
+    save(m["rounded"], flutter_web / "icons/Icon-192.png", 192)
+    save(m["rounded"], flutter_web / "icons/Icon-512.png", 512)
+    # maskable 會被系統裁成圓形，透明圓角會露出底色，所以用滿版的
+    save(m["full"], flutter_web / "icons/Icon-maskable-192.png", 192)
+    save(m["full"], flutter_web / "icons/Icon-maskable-512.png", 512)
+
+    # web/public 是 vite 的 publicDir，build 時原樣複製到 dist/
+    landing_public = REPO / "web/public"
+    save(m["rounded"], landing_public / "favicon.png", 32)
+    # iOS 加到主畫面時會自己套圓角、且不吃 alpha（透明會變黑），要滿版不透明
+    save(m["full"], landing_public / "apple-touch-icon.png", 180, opaque=True)
+
     print(f"\n完成，共 {len(written)} 個檔案：")
     for p in written:
         print("  " + p)

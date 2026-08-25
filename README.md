@@ -251,7 +251,6 @@ GOOGLE_GEMINI_API_KEY=your-gemini-api-key
 
 # OAuth (Optional)
 GOOGLE_CLIENT_ID=your-google-client-id
-APPLE_CLIENT_ID=your-apple-client-id
 ```
 
 ### 前端設定

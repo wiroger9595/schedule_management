@@ -217,13 +217,15 @@ def build_system_prompt(today: datetime, schedule_section: str,
                         rag_section: str = "",
                         user_message: str = "",
                         session=None,
-                        query_embedding=None) -> str:
+                        query_embedding=None,
+                        language: str = "zh-TW") -> str:
     """
     組裝 system prompt。
 
     新增 user_message 和 session 參數：
     - user_message: 用於檢索相關 prompt rules
     - session: DB session 用於查詢規則
+    - language: 決定載入哪一語言的 prompt_rule / inference_default（來自 User.language）
 
     若 session=None 或 DB 沒規則 → fallback 到最小 prompt（仍可運作）。
     """
@@ -245,15 +247,17 @@ def build_system_prompt(today: datetime, schedule_section: str,
     # ── Load rules from DB（動態 prompt 規則）─────────────────────────────
     always_rules, conditional_rules = _load_rules_from_db(
         user_message=user_message,
-        language="zh-TW",
+        language=language,
         session=session,
         query_embedding=query_embedding,
     )
 
     # ── Load inference defaults（活動時間/時段/title 等映射）──────────────
-    inference_defaults = _load_inference_defaults(language="zh-TW")
+    inference_defaults = _load_inference_defaults(language=language)
 
-    # 若 DB 沒規則（首次啟動或 DB 未種子）→ 使用 fallback 最小規則
+    # 若 DB 沒規則（首次啟動、DB 未種子，或這個 language 還沒有種子資料）→
+    # 使用 fallback 最小規則。fallback 是中文的，但 header 已經要求「用與用戶
+    # 相同的語言回覆」，所以非中文用戶讀到中文規則仍會用自己的語言回話。
     if not always_rules and not conditional_rules:
         always_rules = _FALLBACK_RULES
 

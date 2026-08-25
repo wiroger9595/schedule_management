@@ -6,6 +6,11 @@ import logging
 logger = logging.getLogger(__name__)
 
 class HereService:
+    # Circle covering the whole island. Deliberately not `in=countryCode:TWN` —
+    # that ranks by name alone and drags in results from the wrong city.
+    TAIWAN_WIDE_RADIUS = 250000
+    TAIWAN_CIRCLE = f"circle:23.9,120.9;r={TAIWAN_WIDE_RADIUS}"
+
     @staticmethod
     def _get_api_key() -> str:
         key = os.getenv("HERE_API_KEY")
@@ -14,151 +19,162 @@ class HereService:
         return key
 
     @staticmethod
-    def search_places(query: str, lat: Optional[float] = None, lon: Optional[float] = None) -> List[dict]:
-        """Search for places using HERE Discover API"""
+    def _parse_place_item(item: dict) -> dict:
+        """
+        Normalise one HERE result item. Discover and Browse return the same
+        item shape, so both search paths share this.
+        """
+        # 'title' is the POI name; the address label usually repeats it
+        name = item.get("title", "")
+        address = item.get("address", {}).get("label", "")
+        if address.startswith(name + ", "):
+            address = address[len(name) + 2:]
+        return {
+            "name": name,
+            "address": address,
+            "lat": item.get("position", {}).get("lat"),
+            "lon": item.get("position", {}).get("lng"),
+            "type": item.get("resultType", "unknown"),
+        }
+
+    @staticmethod
+    def _discover(query: str, area: Dict[str, str], limit: int) -> List[dict]:
+        """
+        One HERE Discover call. `area` carries the single spatial parameter —
+        `at` to bias toward a point, `in` to bound a circle. Discover rejects
+        the two together, so every caller picks exactly one.
+        """
         api_key = HereService._get_api_key()
         if not api_key:
             return []
 
-        url = "https://discover.search.hereapi.com/v1/discover"
         params = {
             "q": query,
             "apiKey": api_key,
-            "limit": 15,
-            "lang": "zh-TW"
+            "limit": limit,
+            "lang": "zh-TW",
+            **area,
         }
 
-        # If we have coordinates, use them to bias the search
-        # The 'at' parameter is perfect for this, as it prioritizes places near the location
-        # but doesn't strictly boundary them if no results are found.
+        try:
+            response = requests.get(
+                "https://discover.search.hereapi.com/v1/discover",
+                params=params,
+                timeout=10,
+            )
+            if response.status_code != 200:
+                logger.info(f"HERE Discover API error {area}: {response.status_code} - {response.text}")
+                return []
+
+            return [HereService._parse_place_item(item) for item in response.json().get("items", [])]
+        except Exception as e:
+            logger.info(f"HERE Discover failed {area}: {e}")
+            return []
+
+    @staticmethod
+    def search_places(query: str, lat: Optional[float] = None, lon: Optional[float] = None) -> List[dict]:
+        """Search for places using HERE Discover API"""
         if lat is not None and lon is not None:
-            params["at"] = f"{lat},{lon}"
+            # 'at' prioritises places near the location without hard-bounding
+            # the search when nothing is found there.
+            area = {"at": f"{lat},{lon}"}
         else:
             # No GPS available (e.g. web client, permission denied) — without any
             # bias HERE's Discover API ranks globally and can surface US/other
             # country results for ambiguous queries. Restrict to Taiwan-wide
             # circle so the AI chat's location confirmation always defaults to
             # Taiwan instead of the US.
-            params["in"] = "circle:23.9,120.9;r=250000"
-
-        try:
-            response = requests.get(url, params=params, timeout=10)
-            if response.status_code == 200:
-                data = response.json()
-                places = []
-                for item in data.get("items", []):
-                    # For places, the 'title' usually contains the POI name
-                    name = item.get("title", "")
-                    
-                    # Formatting address
-                    address = item.get("address", {}).get("label", "")
-                    # Remove the name from the beginning of the address label if it duplicates it
-                    if address.startswith(name + ", "):
-                        address = address[len(name) + 2:]
-                        
-                    places.append({
-                        "name": name,
-                        "address": address,
-                        "lat": item.get("position", {}).get("lat"),
-                        "lon": item.get("position", {}).get("lng"),
-                        "type": item.get("resultType", "unknown")
-                    })
-                return places
-            else:
-                logger.info(f"HERE Discover API error: {response.status_code} - {response.text}")
-                return []
-        except Exception as e:
-            logger.info(f"HERE search failed: {e}")
-            return []
+            area = {"in": HereService.TAIWAN_CIRCLE}
+        return HereService._discover(query, area, limit=15)
 
     @staticmethod
     def _search_here_taiwan_wide(query: str, limit: int = 30) -> List[dict]:
         """
-        HERE search without proximity bias — searches all of Taiwan.
-        Uses `in=countryCode:TWN` instead of `at` so ranking is by
-        name relevance rather than distance from the user.
+        HERE search without proximity bias — searches all of Taiwan,
+        so ranking is by name relevance rather than distance from the user.
         """
-        api_key = HereService._get_api_key()
-        if not api_key:
-            return []
-        url = "https://discover.search.hereapi.com/v1/discover"
-        params = {
-            "q": query,
-            "apiKey": api_key,
-            "limit": limit,
-            "lang": "zh-TW",
-            # Circle centered on Taiwan (23.9°N, 120.9°E), radius 250km covers entire island
-            "in": "circle:23.9,120.9;r=250000",
-        }
-        try:
-            response = requests.get(url, params=params, timeout=10)
-            if response.status_code != 200:
-                logger.info(f"HERE Taiwan-wide search error: {response.status_code}")
-                return []
-            places = []
-            for item in response.json().get("items", []):
-                name = item.get("title", "")
-                address = item.get("address", {}).get("label", "")
-                if address.startswith(name + ", "):
-                    address = address[len(name) + 2:]
-                places.append({
-                    "name": name,
-                    "address": address,
-                    "lat": item.get("position", {}).get("lat"),
-                    "lon": item.get("position", {}).get("lng"),
-                    "type": item.get("resultType", "unknown"),
-                })
-            return places
-        except Exception as e:
-            logger.info(f"HERE Taiwan-wide search failed: {e}")
-            return []
+        return HereService._discover(query, {"in": HereService.TAIWAN_CIRCLE}, limit=limit)
 
     @staticmethod
-    def search_places_enhanced(query: str, lat: Optional[float] = None, lon: Optional[float] = None) -> List[dict]:
+    def _search_here_circle(query: str, lat: float, lon: float, radius: int, limit: int = 20) -> List[dict]:
+        """HERE search bounded to the map viewport, or to a ring expanding out from it."""
+        return HereService._discover(query, {"in": f"circle:{lat},{lon};r={int(radius)}"}, limit=limit)
+
+    @staticmethod
+    def search_places_enhanced(
+        query: str,
+        lat: Optional[float] = None,
+        lon: Optional[float] = None,
+        radius: Optional[float] = None,
+    ) -> List[dict]:
         """
         Manual location search for the location picker screen.
         Strategy:
-        1. HERE Taiwan-wide (no proximity bias, limit=30) — ranks by name match
-        2. HERE proximity-biased as supplement (catches nearby unnamed POIs)
-        3. Nominatim fallback if best score still low
+        1. Start at the map viewport (radius = half-diagonal sent by the client)
+           and expand outward ring by ring until the ring holds enough good hits
+        2. Layered sort — an inner ring always outranks an outer one, name score
+           only decides order within a ring
+        3. Nominatim / Google Places fallback if the best name score is still weak
         4. Coordinate sanity check on all results
         """
-        # Step 1: Taiwan-wide search (no location bias)
-        tw_places = HereService._search_here_taiwan_wide(query, limit=30)
+        # Radius floor: zoomed all the way in, the viewport can be a few dozen
+        # metres across, which would make the first ring return nothing at all.
+        MIN_RADIUS = 500
+        ENOUGH_HITS = 5
+        TAIWAN_WIDE_RADIUS = HereService.TAIWAN_WIDE_RADIUS
 
-        # Step 2: Proximity-biased search to supplement nearby results
-        nearby_places = HereService.search_places(query, lat, lon) if lat and lon else []
+        rings: List[int] = []
+        if lat is not None and lon is not None:
+            base = max(int(radius or 0), MIN_RADIUS)
+            for r in (base, base * 4, base * 16):
+                if r < TAIWAN_WIDE_RADIUS:
+                    rings.append(r)
+        rings.append(TAIWAN_WIDE_RADIUS)
 
-        # Merge and score
-        all_places = tw_places + nearby_places
         scored = []
-        for p in all_places:
-            score = HereService._name_score(query, p.get("name", ""))
-            scored.append({**p, "_score": score})
-        scored.sort(key=lambda x: x["_score"], reverse=True)
+        for ring_index, r in enumerate(rings):
+            if r == TAIWAN_WIDE_RADIUS:
+                hits = HereService._search_here_taiwan_wide(query, limit=30)
+            else:
+                hits = HereService._search_here_circle(query, lat, lon, r, limit=20)
+            for p in hits:
+                scored.append({
+                    **p,
+                    "_score": HereService._name_score(query, p.get("name", "")),
+                    "_ring": ring_index,
+                })
+            good = [p for p in scored if p["_score"] >= 0.65]
+            logger.info(f"DEBUG [search]: ring {ring_index} (r={r}m) → {len(hits)} hits, {len(good)} good")
+            if len(good) >= ENOUGH_HITS:
+                break
 
-        # Deduplicate
+        outer_ring = len(rings)  # fallback sources rank behind every ring
+
+        # Inner ring wins; name score only breaks ties inside a ring.
+        # Sort before dedup so _dedup (keeps first occurrence) drops the outer copy.
+        scored.sort(key=lambda x: (x["_ring"], -x["_score"]))
         deduped = HereService._dedup(scored, threshold_km=0.15)
-        best_score = deduped[0]["_score"] if deduped else 0.0
+        best_score = max((p["_score"] for p in deduped), default=0.0)
 
-        # Step 3: Nominatim fallback if best score is still weak
+        # Nominatim fallback if nothing matched the name well
         if best_score < 0.65:
             logger.info(f"DEBUG [search]: best_score={best_score:.2f}, trying Nominatim for '{query}'")
             nom = HereService._search_nominatim(query)
-            nom_scored = [{**p, "_score": HereService._name_score(query, p.get("name", ""))} for p in nom]
-            deduped = HereService._dedup(nom_scored + deduped, threshold_km=0.15)
-            deduped.sort(key=lambda x: x["_score"], reverse=True)
-            best_score = deduped[0]["_score"] if deduped else 0.0
+            nom_scored = [{**p, "_score": HereService._name_score(query, p.get("name", "")), "_ring": outer_ring} for p in nom]
+            deduped = HereService._dedup(deduped + nom_scored, threshold_km=0.15)
+            deduped.sort(key=lambda x: (x["_ring"], -x["_score"]))
+            best_score = max((p["_score"] for p in deduped), default=0.0)
 
-        # Step 4: Google Places fallback if still weak
+        # Google Places fallback if still weak
         if best_score < 0.65:
             logger.info(f"DEBUG [search]: best_score={best_score:.2f}, trying Google Places for '{query}'")
             goog = HereService._search_google_places(query)
-            goog_scored = [{**p, "_score": HereService._name_score(query, p.get("name", ""))} for p in goog]
-            deduped = HereService._dedup(goog_scored + deduped, threshold_km=0.15)
-            deduped.sort(key=lambda x: x["_score"], reverse=True)
+            goog_scored = [{**p, "_score": HereService._name_score(query, p.get("name", "")), "_ring": outer_ring} for p in goog]
+            deduped = HereService._dedup(deduped + goog_scored, threshold_km=0.15)
+            deduped.sort(key=lambda x: (x["_ring"], -x["_score"]))
 
-        # Step 5: Coordinate sanity check
+        # Coordinate sanity check
+        from .osmnx_service import OSMnxService
         fixed = []
         for p in deduped:
             p_lat = p.get("lat") or 0
@@ -169,6 +185,9 @@ class HereService:
                 if corrected:
                     logger.info(f"DEBUG [search]: fixed coords for '{p['name']}' ({p_lat:.4f},{p_lon:.4f}) → ({corrected[0]:.4f},{corrected[1]:.4f})")
                     p = {**p, "lat": corrected[0], "lon": corrected[1]}
+            # Distance from the map centre so the list can show how far out a hit is
+            if lat is not None and lon is not None and p.get("lat") and p.get("lon"):
+                p = {**p, "distance": round(OSMnxService._haversine_distance(lat, lon, p["lat"], p["lon"]))}
             # Strip internal scoring fields before returning to frontend
             fixed.append({k: v for k, v in p.items() if not k.startswith("_")})
 
@@ -570,25 +589,23 @@ class HereService:
                     if dist > radius:
                         continue
                         
-                    name = item.get("title", "")
-                    
+                    place = HereService._parse_place_item(item)
+
                     # Extract general category
                     category = "Unknown"
                     cat_list = item.get("categories", [])
                     if cat_list:
                         category = cat_list[0].get("name", "Unknown")
-                        
-                    address = item.get("address", {}).get("label", category)
-                    if address.startswith(name + ", "):
-                        address = address[len(name) + 2:]
-                        
+
                     pois.append({
-                        "name": name,
+                        "name": place["name"],
                         "category": category,
-                        "address": address,
+                        # Browse results for unnamed POIs can come back with no
+                        # address label — show the category rather than a blank row
+                        "address": place["address"] or category,
                         "distance": dist,
-                        "lat": item.get("position", {}).get("lat"),
-                        "lon": item.get("position", {}).get("lng")
+                        "lat": place["lat"],
+                        "lon": place["lon"],
                     })
                 
                 # Sort by distance

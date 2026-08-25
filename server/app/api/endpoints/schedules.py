@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session
 from typing import List, Optional, Dict
-from datetime import datetime
+from datetime import datetime, timedelta
 import arrow
 
 from ...models.enums import Status
@@ -11,6 +11,7 @@ from ...models.attend import attend
 from ...models.user import User
 from ...repositories.schedule_repository import ScheduleRepository
 from ...services.ai_service import ai_service
+from ...services import schedule_quota_service
 from ...services.here_service import HereService
 from ...services.notification_service import notification_service
 from ...utils.text_validator import validate_schedule_message
@@ -37,6 +38,21 @@ logger = logging.getLogger(__name__)
 
 
 router = APIRouter()
+
+
+def _apply_user_defaults(schedule: Schedule, user: User) -> Schedule:
+    """把用戶的個人預設值套到「還沒指定」的欄位上。
+    只在建立當下套一次 —— 之後行程自己帶著這些值，改設定不會回頭動舊行程。"""
+    if not schedule.transport_mode:
+        schedule.transport_mode = user.default_transport_mode or "car"
+    schedule.reminder_before_start_minutes = user.default_reminder_before_start_minutes or 60
+    schedule.reminder_before_leave_minutes = user.default_reminder_before_leave_minutes or 60
+    return schedule
+
+
+def _default_end_time(start_time: datetime, user: User) -> datetime:
+    """沒給結束時間時，用開始時間加上用戶的預設行程長度。"""
+    return start_time + timedelta(minutes=user.default_duration_minutes or 60)
 
 @router.get("/", response_model=List[dict])
 @router.get("", response_model=List[dict], include_in_schema=False)
@@ -70,7 +86,10 @@ def create_schedule(data: ScheduleCreate, current_user: User = Depends(get_curre
         start_time = datetime.fromisoformat(start_time_str) if start_time_str else datetime.now()
         
         end_time_str = data.end_time
-        meeting_end_time = datetime.fromisoformat(end_time_str) if end_time_str else None
+        meeting_end_time = (
+            datetime.fromisoformat(end_time_str) if end_time_str
+            else _default_end_time(start_time, current_user)
+        )
         
         # Extract contact_id if present
         contact_id = data.contact_id
@@ -155,7 +174,7 @@ def create_schedule(data: ScheduleCreate, current_user: User = Depends(get_curre
         if end_time_str:
             meeting_end_time = datetime.fromisoformat(end_time_str)
         else:
-            meeting_end_time = meeting_start_time.replace(hour=meeting_start_time.hour + 1)
+            meeting_end_time = _default_end_time(meeting_start_time, current_user)
             
         # Create Schedule object
         schedule = Schedule(
@@ -168,6 +187,8 @@ def create_schedule(data: ScheduleCreate, current_user: User = Depends(get_curre
             description=schedule_data.get("description")
         )
     
+    _apply_user_defaults(schedule, current_user)
+
     # Geocoding if needed (Unified logic)
     if schedule.meeting_location and (not schedule.latitude or not schedule.longitude):
         try:
@@ -180,7 +201,15 @@ def create_schedule(data: ScheduleCreate, current_user: User = Depends(get_curre
             
     # Save via repository
     repo = ScheduleRepository(session)
-    
+
+    # 行程數量額度（免費版上限），兩條建立路徑都要擋
+    can_create, used, limit = schedule_quota_service.can_create(session, current_user)
+    if not can_create:
+        raise HTTPException(
+            status_code=402,
+            detail=schedule_quota_service.limit_reached_message(used, limit),
+        )
+
     # Conflict check specifically for manual creations. AI check is already handled.
     if data.title and data.title != "No Title":
          conflicts = repo.find_overlapping(
@@ -672,7 +701,7 @@ def chat_schedule(
     will_call_ai = not (request.confirm_delete or request.confirm_location
                         or request.confirm_past_edit or request.confirm_time_input)
 
-    quota = {"allowed": True, "using_own_key": False, "providers": None, "remaining": None}
+    quota = {"using_own_key": False, "providers": None}
 
     if will_call_ai:
         if not redis_client.check_ai_rate_limit(str(current_user.user_id)):
@@ -683,23 +712,13 @@ def chat_schedule(
             )
 
         quota = ai_quota_service.resolve_for_chat(current_user)
-        if not quota["allowed"]:
-            return ChatResponse(
-                ai_reply=(
-                    f"這個月的免費 AI 次數（{quota['limit']} 次）已經用完了。"
-                    "升級後可以設定自己的 AI 服務，不限次數使用 🙌"
-                ),
-                updated_data=request.current_data or {},
-                is_complete=False,
-                quota_exceeded=True,
-                quota_remaining=0,
-            )
 
     response = _chat_schedule_impl(request, session, current_user, quota)
 
-    # 扣點在 impl 內（AI 真的回應才扣），這裡只是把最新剩餘次數帶回前端
-    if will_call_ai and not quota["using_own_key"]:
-        response.quota_remaining = ai_quota_service.remaining(current_user)
+    # 額度是「手上有幾個行程」，這一輪可能剛建立一個，所以回傳最新的剩餘數
+    response.quota_remaining = schedule_quota_service.get_status(
+        session, current_user
+    )["schedule_remaining"]
     return response
 
 
@@ -1089,6 +1108,7 @@ def _chat_schedule_impl(
                     **({"_session": session} if session else {}),
                     **({"_query_embedding": _query_emb} if _query_emb else {}),
                     **({"_byok_providers": quota["providers"]} if quota.get("providers") else {}),
+                    "_language": current_user.language or "zh-TW",
                 },
                 "user_lat": request.latitude,
                 "user_lon": request.longitude,
@@ -1130,10 +1150,6 @@ def _chat_schedule_impl(
                 updated_data=current_context,
                 is_complete=False,
             )
-
-        # AI 真的回應了才扣額度 —— 上面每個 error return 都不該讓用戶付一次
-        from ...services import ai_quota_service
-        ai_quota_service.consume(current_user, quota["using_own_key"])
 
         updated_data = graph_state["updated_data"]
         is_complete = graph_state["is_complete"]
@@ -1274,7 +1290,7 @@ def _chat_schedule_impl(
                 if end_time_str:
                     end_time = datetime.fromisoformat(end_time_str)
                 else:
-                    end_time = start_time.replace(hour=min(start_time.hour + 2, 23))
+                    end_time = _default_end_time(start_time, current_user)
             else:
                 # edit without time change — will be filled from existing record
                 start_time = None
@@ -1758,6 +1774,21 @@ def _chat_schedule_impl(
                         )
                     return ChatResponse(ai_reply=_msg3, updated_data={}, is_complete=False)
             else:
+                # ── 行程數量額度 ───────────────────────────────────────────────
+                # 擋在這裡而不是對話一開始：使用者可能只是查詢或修改既有行程，
+                # 那些不佔名額，不該一進來就被擋下。
+                _can_create, _used, _limit = schedule_quota_service.can_create(
+                    session, current_user
+                )
+                if not _can_create:
+                    return ChatResponse(
+                        ai_reply=schedule_quota_service.limit_reached_message(_used, _limit),
+                        updated_data=updated_data,
+                        is_complete=False,
+                        quota_exceeded=True,
+                        quota_remaining=0,
+                    )
+
                 # ── 建立 Schedule 物件 ─────────────────────────────────────────
                 new_schedule = Schedule(
                     user_id=current_user.user_id,
@@ -1771,6 +1802,7 @@ def _chat_schedule_impl(
                     longitude=location_lon,
                     status=Status.PENDING.value
                 )
+                _apply_user_defaults(new_schedule, current_user)
                 saved_schedule_obj = repo.create(new_schedule)
                 saved_schedule = saved_schedule_obj.dict()
                 logger.info(f"DEBUG [chat]: Schedule created successfully! ID={saved_schedule_obj.schedule_id}")

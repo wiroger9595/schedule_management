@@ -23,7 +23,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   final ApiService _apiService = ApiService();
 
   LatLng? _currentCameraPosition; // Track camera center
-  double _currentZoom = 15.0; // Track zoom level
+  double? _currentRadius; // Half-diagonal of the visible region, in metres
 
 
 
@@ -170,7 +170,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         builder: (context) => _SearchOverlay(
            initialQuery: '',
            currentCameraPosition: _currentCameraPosition,
-           currentZoom: _currentZoom,
+           currentRadius: _currentRadius,
            onSelect: (Map<String, dynamic> place) {
               if (place['lat'] != null && place['lon'] != null) {
                  final lat = place['lat'] as double;
@@ -229,7 +229,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             zoomControlsEnabled: false, // Custom controls below
             onCameraMove: (CameraPosition position) {
               _currentCameraPosition = position.target;
-              _currentZoom = position.zoom;
             },
             onCameraIdle: () {
               // Ensure we capture the final position when movement stops
@@ -240,6 +239,14 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                       (bounds.northeast.longitude + bounds.southwest.longitude) / 2,
                     );
                     _currentCameraPosition = center;
+                    // Centre → corner: how far out the user can actually see.
+                    // Search starts inside this circle and only widens if needed.
+                    _currentRadius = Geolocator.distanceBetween(
+                      center.latitude,
+                      center.longitude,
+                      bounds.northeast.latitude,
+                      bounds.northeast.longitude,
+                    );
                  });
               }
             },
@@ -385,14 +392,14 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
 class _SearchOverlay extends StatefulWidget {
   final String initialQuery;
   final LatLng? currentCameraPosition;
-  final double currentZoom;
+  final double? currentRadius;
   final Function(Map<String, dynamic>) onSelect;
 
   const _SearchOverlay({
     Key? key,
     required this.initialQuery,
     this.currentCameraPosition,
-    required this.currentZoom,
+    this.currentRadius,
     required this.onSelect,
   }) : super(key: key);
 
@@ -483,8 +490,9 @@ class __SearchOverlayState extends State<_SearchOverlay> {
     try {
       final lat = widget.currentCameraPosition?.latitude;
       final lon = widget.currentCameraPosition?.longitude;
-      // Search with current map center bias
-      final results = await _apiService.searchPlaces(query, lat, lon);
+      // Search the visible region first, expanding outward on the backend
+      final results = await _apiService.searchPlaces(
+        query, lat, lon, radius: widget.currentRadius);
       
       if (mounted) {
         setState(() {
@@ -503,6 +511,11 @@ class __SearchOverlayState extends State<_SearchOverlay> {
         );
       }
     }
+  }
+
+  String _formatDistance(num meters) {
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(1)} km';
   }
 
   @override
@@ -610,6 +623,12 @@ class __SearchOverlayState extends State<_SearchOverlay> {
                                 ),
                                 title: Text(place['name'] ?? '', style: TextStyle(fontWeight: FontWeight.w600)),
                                 subtitle: Text(place['address'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                trailing: place['distance'] == null
+                                    ? null
+                                    : Text(
+                                        _formatDistance(place['distance'] as num),
+                                        style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                                      ),
                                 onTap: () {
                                   widget.onSelect(place);
                                 },

@@ -178,24 +178,40 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  bool get _isInternational {
-    final lat = _schedule.latitude;
-    final lon = _schedule.longitude;
-    if (lat == null || lon == null) return false;
-    return lat < 21.5 || lat > 25.5 || lon < 119.5 || lon > 122.5;
+  /// 地面交通到不了（要搭飛機或船）時，後端每個 mode 都回 ground_reachable=false
+  /// 且 duration=null。這比舊的「目的地在不在台灣框內」準確：出發地在國外、
+  /// 目的地在台灣時，舊判斷會漏掉，畫面就會出現「開車 23589 分鐘」。
+  bool get _groundTravelUnavailable {
+    if (_allEstimates.isEmpty) return false; // 還沒載完，先不下結論
+    return _allEstimates.values.every((d) => d?['ground_reachable'] == false);
+  }
+
+  /// 後端給的原因（sea_crossing / too_far），對應 i18n key。
+  String get _unavailableReason {
+    for (final d in _allEstimates.values) {
+      final reason = d?['reason'];
+      if (reason is String) return reason;
+    }
+    return 'too_far';
   }
 
   void _updateSelectedMode(String mode, {bool persist = true}) {
     if (_allEstimates.containsKey(mode)) {
       final data = _allEstimates[mode];
+      final duration = data?['duration'];
       setState(() {
         _selectedMode = mode;
-        _estimatedTravelTimeMinutes = (data['duration'] as double).round();
+        // 地面交通到不了時後端回 null —— 估不出抵達時間，也就談不上準時或遲到
+        _estimatedTravelTimeMinutes = duration is num ? duration.round() : null;
 
-        final arrivalTime = DateTime.now().add(
-          Duration(minutes: _estimatedTravelTimeMinutes!),
-        );
-        _isLate = arrivalTime.isAfter(_schedule.startTime);
+        if (_estimatedTravelTimeMinutes == null) {
+          _isLate = false;
+        } else {
+          final arrivalTime = DateTime.now().add(
+            Duration(minutes: _estimatedTravelTimeMinutes!),
+          );
+          _isLate = arrivalTime.isAfter(_schedule.startTime);
+        }
       });
 
       // Only persist when user manually selects a mode (not on initial load)
@@ -563,8 +579,30 @@ class _MapScreenState extends State<MapScreen> {
                     _buildAttendeeSection(),
                     SizedBox(height: 8),
 
-                    // Mode Selection Row (hidden for international destinations)
-                    if (!_isInternational) SingleChildScrollView(
+                    // 地面交通到不了時，與其顯示「開車 23589 分鐘」不如講清楚原因
+                    if (_groundTravelUnavailable)
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[100],
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.flight, size: 20, color: Colors.grey[600]),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'travelNotByGround.$_unavailableReason'.tr(),
+                                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    // Mode Selection Row (hidden when ground travel isn't applicable)
+                    if (!_groundTravelUnavailable) SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: _allEstimates.isEmpty
                           ? Padding(
@@ -575,8 +613,9 @@ class _MapScreenState extends State<MapScreen> {
                               children: ['car', 'motorcycle', 'bus', 'walk']
                                   .map((mode) {
                                     final data = _allEstimates[mode];
-                                    final duration = data != null
-                                        ? (data['duration'] as double).round()
+                                    final rawDuration = data?['duration'];
+                                    final duration = rawDuration is num
+                                        ? rawDuration.round()
                                         : '--';
                                     final isSelected = _selectedMode == mode;
 
@@ -653,10 +692,10 @@ class _MapScreenState extends State<MapScreen> {
                             ),
                     ),
 
-                    if (!_isInternational) Divider(height: 24),
+                    if (!_groundTravelUnavailable) Divider(height: 24),
 
-                    // Status Row (hidden for international destinations)
-                    if (!_isInternational) Row(
+                    // Status Row (hidden when ground travel isn't applicable)
+                    if (!_groundTravelUnavailable) Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Column(

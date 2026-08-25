@@ -71,6 +71,23 @@ class User(SQLModel, table=True):
     # Fernet 密文，永遠不回明文給前端（見 core/crypto.py）
     ai_api_key_enc: Optional[str] = Field(default=None, sa_column=Column(String(1000), nullable=True))
 
+    # ── 個人預設值（建立行程時套用；套用後由行程自己帶著走，改設定不影響舊行程）──
+    # 交通工具：對應 mobile add_schedule_screen.transportModes 的 value
+    default_transport_mode: Optional[str] = Field(
+        default="car", sa_column=Column(String(20), nullable=True, server_default="car")
+    )
+    # 沒給結束時間時，用開始時間加這個長度
+    default_duration_minutes: int = Field(
+        default=60, sa_column=Column(Integer, nullable=True, server_default="60")
+    )
+    # 兩個提醒的預設提前量，對應 Schedule.reminder_before_start/leave_minutes
+    default_reminder_before_start_minutes: int = Field(
+        default=60, sa_column=Column(Integer, nullable=True, server_default="60")
+    )
+    default_reminder_before_leave_minutes: int = Field(
+        default=60, sa_column=Column(Integer, nullable=True, server_default="60")
+    )
+
     # created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     created_at: datetime = Field(
         default_factory=datetime.now,

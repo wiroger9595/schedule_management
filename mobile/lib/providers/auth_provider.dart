@@ -88,7 +88,7 @@ class AuthProvider with ChangeNotifier {
       if (response.statusCode == 200) {
         _user = jsonDecode(utf8.decode(response
             .bodyBytes)); // Properly parse UTF-8 characters like Chinese
-        // 綁 RevenueCat 身分。放這裡是因為四種登入方式（密碼 / Google / Apple /
+        // 綁 RevenueCat 身分。放這裡是因為三種登入方式（密碼 / Google /
         // 啟動時沿用 session）最後都會經過這裡拿 profile
         final userId = _user?['user_id'];
         if (userId is String) PurchaseService.instance.logIn(userId);
@@ -203,24 +203,6 @@ class AuthProvider with ChangeNotifier {
         _isLoggedIn = true;
         await fetchUserProfile();
         _registerFcmToken();
-      }
-      return success;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<bool> appleLogin() async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      bool success = await _authService.signInWithApple();
-      if (success) {
-        _lastLoginTime = DateTime.now();
-        _isLoggedIn = true;
-        await fetchUserProfile();
       }
       return success;
     } finally {
