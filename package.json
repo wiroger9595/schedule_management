@@ -1,4 +1,8 @@
 {
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs"
+  },
   "dependencies": {
     "@google/generative-ai": "^0.24.1"
   }

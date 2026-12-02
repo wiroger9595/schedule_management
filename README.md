@@ -21,6 +21,8 @@
 
 `web/landing.html`（中文）與 `web/landing-en.html`（English）是產品的官方介紹頁（單一 HTML 檔，無外部依賴，字型已內嵌）。兩個頁面互有導覽列語言切換連結。
 
+兩個頁面由 `web/landing.src.html` 產生：修改中文原稿（英文字串在 `web/build_landing.py` 的 `EN` 對照表），再執行 `python web/build_landing.py`。不要直接改產生出來的兩個檔案。
+
 開啟方式：
 
 ```bash
@@ -130,6 +132,32 @@ schedule_management/
 ```
 
 ## 🚀 快速開始
+
+### 一次啟動全部服務
+
+在專案根目錄執行：
+
+```bash
+npm run dev
+```
+
+會依序啟動以下服務，輸出合併在同一個終端機，每行前面標示來源；按 Ctrl+C 全部一起關閉。
+
+| 服務 | 網址 | 說明 |
+|------|------|------|
+| `db` | :5432 / :6379 | 有 Docker 時用 `docker compose` 開 PostgreSQL 與 Redis（容器關閉後仍保留，要停掉請跑 `docker compose stop`）；沒有 Docker 就略過，改用本機的資料庫 |
+| `api` | http://localhost:7800 | FastAPI（`server/run.py`），會自動找 `server/venv` 等虛擬環境 |
+| `admin` | http://localhost:5173 | 管理後台（`dashboard/`） |
+| `web` | http://localhost:9512 | 產品介紹頁（`web/`） |
+| `app` | — | `flutter run`（找不到 Flutter 就略過）；輸入 `r` 再按 Enter 熱重載 |
+
+```bash
+npm run dev -- --only api,admin    # 只開指定的服務
+npm run dev -- --skip app          # 全部開，略過 App
+npm run dev -- --device <id>       # App 指定裝置（用 flutter devices 查 id）
+```
+
+第一次執行時，`dashboard/` 與 `web/` 若還沒裝套件會自動 `npm install`。後端的 Python 套件仍需先依下方步驟安裝。
 
 ### 前置需求
 

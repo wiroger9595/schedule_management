@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CalendarCheck } from 'lucide-react'
 import { api } from '../api'
 
 export default function Login({ onLogin }: { onLogin: () => void }) {
@@ -16,33 +17,36 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
       onLogin()
     } catch {
       localStorage.removeItem('admin_key')
-      setError('金鑰錯誤，請重試')
+      setError('金鑰不對，請再確認一次')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <div className="bg-white rounded-2xl shadow-lg p-10 w-full max-w-sm">
-        <h1 className="text-2xl font-bold mb-2 text-center">管理後台</h1>
-        <p className="text-gray-500 text-sm text-center mb-8">Schedule Management Admin</p>
+    <div className="min-h-screen grid place-items-center bg-ground px-4">
+      <div className="panel p-10 w-full max-w-sm">
+        <span className="w-12 h-12 rounded-ctl bg-act grid place-items-center text-white">
+          <CalendarCheck size={24} strokeWidth={2.4} />
+        </span>
+        <h1 className="text-[28px] font-black mt-6 leading-tight">行程管家<br />管理後台</h1>
+        <p className="text-soft text-sm mt-2 mb-8">輸入管理金鑰登入。</p>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <input
-            type="password"
-            placeholder="Admin Key"
-            value={key}
-            onChange={e => setKey(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-black"
-            required
-          />
-          {error && <p className="text-red-500 text-sm">{error}</p>}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-black text-white rounded-lg py-3 font-semibold hover:bg-gray-800 disabled:opacity-50 transition"
-          >
-            {loading ? '驗證中...' : '登入'}
+          <label className="block">
+            <span className="text-xs font-bold text-soft">管理金鑰</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={key}
+              onChange={e => setKey(e.target.value)}
+              className="field mt-1.5 py-3"
+              aria-invalid={!!error}
+              required
+            />
+          </label>
+          {error && <p role="alert" className="text-danger text-sm font-semibold">{error}</p>}
+          <button type="submit" disabled={loading || !key} className="btn-act w-full py-3.5 text-base">
+            {loading ? '驗證中…' : '登入'}
           </button>
         </form>
       </div>

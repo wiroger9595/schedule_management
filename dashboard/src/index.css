@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-gray-50 text-gray-900;
+@layer base {
+  html { color-scheme: light; }
+  body {
+    @apply bg-ground text-ink font-sans antialiased;
+    font-feature-settings: "tnum";
+  }
+  ::selection { background: theme('colors.act.tint'); color: theme('colors.ink'); }
+  :focus-visible { outline: 2px solid theme('colors.act.DEFAULT'); outline-offset: 2px; }
+  input, select { accent-color: theme('colors.act.DEFAULT'); caret-color: theme('colors.act.DEFAULT'); }
+  * { scrollbar-color: #D9C8B2 transparent; scrollbar-width: thin; }
+}
+
+@layer components {
+  /* One control language for every filter field */
+  .field {
+    @apply w-full bg-card border border-line rounded-ctl px-3.5 py-2.5 text-sm text-ink
+      placeholder:text-muted transition focus:outline-none focus:border-act focus:ring-4 focus:ring-act/15;
+  }
+  select.field {
+    @apply appearance-none pr-10 bg-no-repeat;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238C7F76' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-size: 18px; background-position: right 12px center;
+  }
+  input[type="date"].field::-webkit-calendar-picker-indicator {
+    cursor: pointer; opacity: .55; border-radius: 8px; padding: 2px;
+    filter: sepia(1) saturate(.6) hue-rotate(-10deg);
+  }
+  input[type="date"].field::-webkit-calendar-picker-indicator:hover { opacity: .9; background: #F3E6D6; }
+  .btn-act {
+    @apply inline-flex items-center justify-center gap-1.5 bg-act text-white font-bold rounded-ctl px-5 py-2.5 text-sm
+      transition hover:bg-act-hover active:scale-[.98] disabled:bg-sand-deep disabled:text-muted disabled:active:scale-100;
+  }
+  .btn-quiet {
+    @apply inline-flex items-center justify-center gap-1.5 bg-sand text-ink font-semibold rounded-ctl px-4 py-2.5 text-sm
+      transition hover:bg-sand-deep disabled:opacity-40;
+  }
+  .panel { @apply bg-card rounded-card shadow-lift; }
+  .pill { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap; }
 }

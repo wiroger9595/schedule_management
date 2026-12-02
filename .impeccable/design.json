@@ -1,0 +1,835 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T09:59:00.643694+00:00",
+  "title": "Design System: 行程管家 Schedule Butler",
+  "extensions": {
+    "colorMeta": {
+      "persimmon": {
+        "role": "primary",
+        "displayName": "Persimmon",
+        "canonical": "#D4401A",
+        "tonalRamp": [
+          "#1D0200",
+          "#470D02",
+          "#771D06",
+          "#AB2E0B",
+          "#DC4925",
+          "#FA7A5B",
+          "#FFB4A1",
+          "#FEE9E4"
+        ]
+      },
+      "persimmon-hover": {
+        "role": "primary",
+        "displayName": "Persimmon Pressed",
+        "canonical": "#BC3714",
+        "tonalRamp": [
+          "#1D0200",
+          "#480C01",
+          "#781C03",
+          "#A63519",
+          "#D65131",
+          "#F47E62",
+          "#FDB5A2",
+          "#FFE9E4"
+        ]
+      },
+      "persimmon-tint": {
+        "role": "primary",
+        "displayName": "Persimmon Tint",
+        "canonical": "#FBE6DD",
+        "tonalRamp": [
+          "#100A07",
+          "#2C231F",
+          "#4B3F3A",
+          "#6D5D57",
+          "#907E76",
+          "#B2A19A",
+          "#D4C6BF",
+          "#F8ECE6"
+        ]
+      },
+      "on-persimmon": {
+        "role": "primary",
+        "displayName": "On Persimmon",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Peach Paper",
+        "canonical": "#FBF3E9",
+        "tonalRamp": [
+          "#0D0B08",
+          "#282420",
+          "#46413B",
+          "#666059",
+          "#888178",
+          "#AAA49C",
+          "#CEC8C1",
+          "#F2EEE8"
+        ]
+      },
+      "sand": {
+        "role": "neutral",
+        "displayName": "Sand",
+        "canonical": "#F3E6D6",
+        "tonalRamp": [
+          "#0E0A06",
+          "#2A241D",
+          "#484137",
+          "#696053",
+          "#8C8072",
+          "#AEA396",
+          "#D1C8BC",
+          "#F5EDE4"
+        ]
+      },
+      "sand-deep": {
+        "role": "neutral",
+        "displayName": "Deep Sand",
+        "canonical": "#EADAC5",
+        "tonalRamp": [
+          "#0F0A05",
+          "#2B241A",
+          "#4A4034",
+          "#6B5F4F",
+          "#8E806D",
+          "#B0A392",
+          "#D3C7B8",
+          "#F7EDE0"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Warm Rule",
+        "canonical": "#E9DCCB",
+        "tonalRamp": [
+          "#0E0A06",
+          "#2A241C",
+          "#484136",
+          "#696053",
+          "#8C8071",
+          "#AEA395",
+          "#D1C8BC",
+          "#F5EDE3"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Brown-Black Ink",
+        "canonical": "#2B241F",
+        "tonalRamp": [
+          "#0D0A09",
+          "#282421",
+          "#46413D",
+          "#67605B",
+          "#89807A",
+          "#ABA39E",
+          "#CEC8C3",
+          "#F3EDE9"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Warm Grey",
+        "canonical": "#6F625A",
+        "tonalRamp": [
+          "#0F0A07",
+          "#2A231F",
+          "#49403A",
+          "#6A5F58",
+          "#8D7F77",
+          "#AFA29B",
+          "#D1C7C0",
+          "#F6ECE7"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#8C7F76",
+        "tonalRamp": [
+          "#0E0A07",
+          "#2A241F",
+          "#49403A",
+          "#6A5F57",
+          "#8C8077",
+          "#AEA29A",
+          "#D1C7C0",
+          "#F5EDE7"
+        ]
+      },
+      "tag-time": {
+        "role": "secondary",
+        "displayName": "Time Brick",
+        "canonical": "#A8401C",
+        "tonalRamp": [
+          "#1C0300",
+          "#451101",
+          "#6F280F",
+          "#9B4225",
+          "#C85E3C",
+          "#E7886A",
+          "#FDB59E",
+          "#FFE9E3"
+        ]
+      },
+      "tag-place": {
+        "role": "secondary",
+        "displayName": "Place Green",
+        "canonical": "#24704F",
+        "tonalRamp": [
+          "#000F07",
+          "#032D1C",
+          "#194D36",
+          "#316F52",
+          "#4B9371",
+          "#78B595",
+          "#A3D7BB",
+          "#D0FAE3"
+        ]
+      },
+      "tag-who": {
+        "role": "secondary",
+        "displayName": "Who Ochre",
+        "canonical": "#7D5208",
+        "tonalRamp": [
+          "#130900",
+          "#352000",
+          "#593B0D",
+          "#7F5923",
+          "#A6793A",
+          "#C59D69",
+          "#E6C396",
+          "#FFEBD3"
+        ]
+      },
+      "status-pending-bg": {
+        "role": "tertiary",
+        "displayName": "Status Pending Tint",
+        "canonical": "#FBEFD3",
+        "tonalRamp": [
+          "#0E0B04",
+          "#2A2418",
+          "#484130",
+          "#69604B",
+          "#8C8168",
+          "#AEA48E",
+          "#D1C8B5",
+          "#F5EEDE"
+        ]
+      },
+      "status-pending": {
+        "role": "tertiary",
+        "displayName": "Status Pending",
+        "canonical": "#7A4F08",
+        "tonalRamp": [
+          "#130900",
+          "#352001",
+          "#593B0F",
+          "#7F5925",
+          "#A6783D",
+          "#C59D6A",
+          "#E6C297",
+          "#FFEBD4"
+        ]
+      },
+      "status-active-bg": {
+        "role": "tertiary",
+        "displayName": "Status Active Tint",
+        "canonical": "#DDEFF3",
+        "tonalRamp": [
+          "#070C0D",
+          "#1F2728",
+          "#394447",
+          "#566467",
+          "#768689",
+          "#9AA8AB",
+          "#BFCCCF",
+          "#E6F1F3"
+        ]
+      },
+      "status-active": {
+        "role": "tertiary",
+        "displayName": "Status Active",
+        "canonical": "#0F5E7A",
+        "tonalRamp": [
+          "#000D15",
+          "#012938",
+          "#16485C",
+          "#2E6982",
+          "#478CA9",
+          "#74AEC9",
+          "#A0D2E9",
+          "#DBF3FE"
+        ]
+      },
+      "status-attend-bg": {
+        "role": "tertiary",
+        "displayName": "Status Attend Tint",
+        "canonical": "#DDF0E4",
+        "tonalRamp": [
+          "#070D09",
+          "#1F2722",
+          "#3A453E",
+          "#57655C",
+          "#76877D",
+          "#9AA9A0",
+          "#C0CDC5",
+          "#E7F2EB"
+        ]
+      },
+      "status-attend": {
+        "role": "tertiary",
+        "displayName": "Status Attend",
+        "canonical": "#22693F",
+        "tonalRamp": [
+          "#001005",
+          "#062D17",
+          "#1D4D30",
+          "#356F4A",
+          "#4F9367",
+          "#7BB58D",
+          "#A6D7B4",
+          "#D2FBDD"
+        ]
+      },
+      "status-notgoing-bg": {
+        "role": "tertiary",
+        "displayName": "Status Notgoing Tint",
+        "canonical": "#F8E1DC",
+        "tonalRamp": [
+          "#100908",
+          "#2C2220",
+          "#4C3E3B",
+          "#6E5D59",
+          "#917D79",
+          "#B3A09C",
+          "#D5C5C1",
+          "#F9EBE8"
+        ]
+      },
+      "status-notgoing": {
+        "role": "tertiary",
+        "displayName": "Status Notgoing",
+        "canonical": "#A13A26",
+        "tonalRamp": [
+          "#1E0100",
+          "#460F05",
+          "#6F281A",
+          "#9B4230",
+          "#C85E49",
+          "#E68773",
+          "#FDB5A5",
+          "#FEE9E4"
+        ]
+      },
+      "status-soon-bg": {
+        "role": "tertiary",
+        "displayName": "Status Soon Tint",
+        "canonical": "#ECE3F5",
+        "tonalRamp": [
+          "#0D0A0F",
+          "#27232B",
+          "#453F4A",
+          "#655E6B",
+          "#877E8E",
+          "#A9A2B0",
+          "#CCC6D3",
+          "#F1ECF7"
+        ]
+      },
+      "status-soon": {
+        "role": "tertiary",
+        "displayName": "Status Soon",
+        "canonical": "#5D3E8A",
+        "tonalRamp": [
+          "#10041F",
+          "#2B1B43",
+          "#4A356B",
+          "#6B5195",
+          "#8E70C0",
+          "#AF96DD",
+          "#D2BCFB",
+          "#F1EBFF"
+        ]
+      },
+      "series-users": {
+        "role": "tertiary",
+        "displayName": "Series Teal (users)",
+        "canonical": "#13789E",
+        "tonalRamp": [
+          "#000D16",
+          "#022939",
+          "#074861",
+          "#196A8A",
+          "#338DB4",
+          "#67AFD2",
+          "#97D3F1",
+          "#DBF3FF"
+        ]
+      },
+      "series-schedules": {
+        "role": "tertiary",
+        "displayName": "Series Brown (schedules)",
+        "canonical": "#8A5A0B",
+        "tonalRamp": [
+          "#140800",
+          "#352001",
+          "#5B3A05",
+          "#81581C",
+          "#A97733",
+          "#C89C64",
+          "#E9C293",
+          "#FFEBD4"
+        ]
+      },
+      "dark-ground": {
+        "role": "neutral",
+        "displayName": "Peach Paper (dark)",
+        "canonical": "#1C1714",
+        "tonalRamp": [
+          "#0D0B09",
+          "#282422",
+          "#45413E",
+          "#65605D",
+          "#87817D",
+          "#AAA4A0",
+          "#CDC8C5",
+          "#F2EDEB"
+        ]
+      },
+      "dark-sand": {
+        "role": "neutral",
+        "displayName": "Sand (dark)",
+        "canonical": "#2A221D",
+        "tonalRamp": [
+          "#0E0A08",
+          "#292421",
+          "#47403C",
+          "#685F5A",
+          "#8A807A",
+          "#ACA39D",
+          "#CFC7C3",
+          "#F4EDE9"
+        ]
+      },
+      "dark-sand-deep": {
+        "role": "neutral",
+        "displayName": "Deep Sand (dark)",
+        "canonical": "#352B24",
+        "tonalRamp": [
+          "#0E0A08",
+          "#2A2420",
+          "#48403B",
+          "#695F58",
+          "#8C8077",
+          "#ADA39B",
+          "#D1C7C1",
+          "#F5EDE7"
+        ]
+      },
+      "dark-card": {
+        "role": "neutral",
+        "displayName": "Card White (dark)",
+        "canonical": "#26201C",
+        "tonalRamp": [
+          "#0D0B09",
+          "#282422",
+          "#46413E",
+          "#66605C",
+          "#88817C",
+          "#AAA39F",
+          "#CEC8C4",
+          "#F2EDEA"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "Warm Rule (dark)",
+        "canonical": "#3D322A",
+        "tonalRamp": [
+          "#0E0A07",
+          "#2A241F",
+          "#49403A",
+          "#6A5F57",
+          "#8C8076",
+          "#AEA39A",
+          "#D1C7C0",
+          "#F5EDE7"
+        ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Brown-Black Ink (dark)",
+        "canonical": "#F5EDE4",
+        "tonalRamp": [
+          "#0D0B08",
+          "#282420",
+          "#46413C",
+          "#666059",
+          "#888179",
+          "#AAA49D",
+          "#CEC8C2",
+          "#F2EEE8"
+        ]
+      },
+      "dark-soft": {
+        "role": "neutral",
+        "displayName": "Warm Grey (dark)",
+        "canonical": "#BFB1A5",
+        "tonalRamp": [
+          "#0F0A07",
+          "#2A241E",
+          "#494039",
+          "#6A5F56",
+          "#8D8074",
+          "#AEA398",
+          "#D1C7BE",
+          "#F5EDE5"
+        ]
+      },
+      "dark-persimmon": {
+        "role": "primary",
+        "displayName": "Persimmon (dark)",
+        "canonical": "#FF6A45",
+        "tonalRamp": [
+          "#1D0200",
+          "#470E01",
+          "#771E05",
+          "#AB2F0A",
+          "#DB4A24",
+          "#F97A5B",
+          "#FEB4A1",
+          "#FFE9E3"
+        ]
+      },
+      "dark-persimmon-hover": {
+        "role": "primary",
+        "displayName": "Persimmon Pressed (dark)",
+        "canonical": "#FF8566",
+        "tonalRamp": [
+          "#1D0200",
+          "#470D01",
+          "#73240F",
+          "#9F3D25",
+          "#CD593C",
+          "#EC846A",
+          "#FFB4A1",
+          "#FEE9E4"
+        ]
+      },
+      "dark-on-persimmon": {
+        "role": "primary",
+        "displayName": "On Persimmon (dark)",
+        "canonical": "#1C1714",
+        "tonalRamp": [
+          "#0D0B09",
+          "#282422",
+          "#45413E",
+          "#65605D",
+          "#87817D",
+          "#AAA4A0",
+          "#CDC8C5",
+          "#F2EDEB"
+        ]
+      },
+      "dark-tag-time": {
+        "role": "secondary",
+        "displayName": "Time Brick (dark)",
+        "canonical": "#FF9C80",
+        "tonalRamp": [
+          "#1C0300",
+          "#431406",
+          "#6A2D1B",
+          "#954732",
+          "#C1644B",
+          "#DF8C75",
+          "#FEB5A0",
+          "#FFE9E3"
+        ]
+      },
+      "dark-tag-place": {
+        "role": "secondary",
+        "displayName": "Place Green (dark)",
+        "canonical": "#7FD1AA",
+        "tonalRamp": [
+          "#000F07",
+          "#012D1D",
+          "#124E36",
+          "#297052",
+          "#439571",
+          "#72B695",
+          "#9FD8BB",
+          "#CCFBE3"
+        ]
+      },
+      "dark-tag-who": {
+        "role": "secondary",
+        "displayName": "Who Ochre (dark)",
+        "canonical": "#F0C46A",
+        "tonalRamp": [
+          "#110A00",
+          "#312201",
+          "#553E03",
+          "#7C5B05",
+          "#A47B16",
+          "#C49F55",
+          "#E4C587",
+          "#FFECCA"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero headline only; English clamp(38px, 4.4vw, 64px)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headlines; dashboard page titles at 28px/900."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Plan names on cards; dashboard panel titles 18px/900."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Hour labels and big figures (dashboard stats 40px/900); always tabular."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Landing prose; 1.8 leading zh, 1.65 en; 16px under 720px."
+      },
+      "body-ui": {
+        "displayName": "Body UI",
+        "purpose": "Dashboard tables, fields, buttons."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Pills, metadata, chosen markers; sentence case, no tracking."
+      }
+    },
+    "shadows": [
+      {
+        "name": "lift",
+        "value": "0 1px 2px rgba(80,50,20,.05), 0 12px 32px -16px rgba(80,50,20,.18)",
+        "purpose": "Dashboard panels, active nav item, chart tooltip."
+      },
+      {
+        "name": "lift-lg",
+        "value": "0 1px 2px rgba(80,50,20,.05), 0 16px 40px -20px rgba(80,50,20,.22)",
+        "purpose": "Landing cards (light)."
+      },
+      {
+        "name": "lift-lg-dark",
+        "value": "0 1px 2px rgba(0,0,0,.3), 0 20px 44px -22px rgba(0,0,0,.6)",
+        "purpose": "Landing cards (warm dark)."
+      },
+      {
+        "name": "focus-field",
+        "value": "0 0 0 4px rgba(212,64,26,.15)",
+        "purpose": "Field focus ring with persimmon border."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-spring",
+        "value": "transform .2s cubic-bezier(.2,.9,.3,1.4); scale(.97-.98)",
+        "purpose": "Soft spring scale on press for buttons."
+      },
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "Rail fill (.6s), hour label scale (.4s), entrance rise (.8s), FAQ toggle (.3s)."
+      },
+      {
+        "name": "rise-in",
+        "value": "translateY(18px) -> none, .8s ease-out-expo",
+        "purpose": "Below-the-fold moments only; never hides content."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transitions off; content static",
+        "purpose": "Under prefers-reduced-motion the rail still reflects position but nothing moves."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "720px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1080px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one bright action per context; persimmon means pressable.",
+      "html": "<button class=\"ds-btn\">儲存行程 <svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button> <button class=\"ds-btn\" disabled>儲存行程</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:6px;background:#D4401A;color:#fff;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;font-weight:700;font-size:14px;padding:10px 20px;border:0;border-radius:14px;cursor:pointer;transition:background .2s,transform .2s cubic-bezier(.2,.9,.3,1.4)}.ds-btn:hover{background:#BC3714}.ds-btn:active{transform:scale(.98)}.ds-btn:focus-visible{outline:2px solid #D4401A;outline-offset:2px}.ds-btn:disabled{background:#EADAC5;color:#8C7F76;cursor:default;transform:none}"
+    },
+    {
+      "name": "Large Call to Action",
+      "kind": "button",
+      "refersTo": "button-primary-lg",
+      "description": "Landing hero and closing action.",
+      "html": "<a class=\"ds-cta\" href=\"#\">申請早期體驗 <svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></a>",
+      "css": ".ds-cta{display:inline-flex;align-items:center;gap:10px;background:#D4401A;color:#fff;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;font-weight:800;font-size:18px;line-height:1;padding:20px 30px;border-radius:20px;text-decoration:none;transition:background .2s,transform .2s cubic-bezier(.2,.9,.3,1.4)}.ds-cta:hover{background:#BC3714}.ds-cta:active{transform:scale(.97)}.ds-cta:focus-visible{outline:3px solid #D4401A;outline-offset:3px}"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary actions and pagination on sand.",
+      "html": "<button class=\"ds-quiet\">下一頁</button>",
+      "css": ".ds-quiet{display:inline-flex;align-items:center;gap:6px;background:#F3E6D6;color:#2B241F;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;font-weight:600;font-size:14px;padding:10px 16px;border:0;border-radius:14px;cursor:pointer;transition:background .2s}.ds-quiet:hover{background:#EADAC5}.ds-quiet:focus-visible{outline:2px solid #D4401A;outline-offset:2px}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "One control language for every text, date and select field.",
+      "html": "<label class=\"ds-lab\">關鍵字<input class=\"ds-field\" placeholder=\"搜尋行程名稱或地點\"></label>",
+      "css": ".ds-lab{display:grid;gap:6px;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;font-size:12px;font-weight:700;color:#6F625A;max-width:320px}.ds-field{background:#fff;border:1px solid #E9DCCB;border-radius:14px;padding:10px 14px;font:inherit;font-size:14px;font-weight:400;color:#2B241F;caret-color:#D4401A;transition:border-color .2s,box-shadow .2s}.ds-field::placeholder{color:#8C7F76}.ds-field:focus{outline:none;border-color:#D4401A;box-shadow:0 0 0 4px rgba(212,64,26,.15)}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Sand rail; the active item is a lifted white card with a persimmon icon.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-i on\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1\"/></svg>總覽</a><a class=\"ds-nav-i\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M16 2v4M8 2v4M3 10h18\"/></svg>行程</a></nav>",
+      "css": ".ds-nav{background:#F3E6D6;padding:12px;width:240px;display:grid;gap:4px;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif}.ds-nav-i{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;font-size:15px;font-weight:700;color:#6F625A;text-decoration:none;transition:background .2s,color .2s}.ds-nav-i:hover{background:#EADAC5;color:#2B241F}.ds-nav-i.on{background:#fff;color:#2B241F;box-shadow:0 1px 2px rgba(80,50,20,.05),0 12px 32px -16px rgba(80,50,20,.18)}.ds-nav-i.on svg{color:#D4401A}.ds-nav-i:focus-visible{outline:2px solid #D4401A;outline-offset:2px}"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "chip",
+      "refersTo": "pill",
+      "description": "Soft tinted schedule status; never a saturated fill.",
+      "html": "<span class=\"ds-pill pd\">待確認</span> <span class=\"ds-pill at\">進行中</span> <span class=\"ds-pill ad\">出席</span> <span class=\"ds-pill ng\">不出席</span> <span class=\"ds-pill na\">未出席</span> <span class=\"ds-pill cs\">即將到來</span>",
+      "css": ".ds-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:9999px;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;font-size:13px;font-weight:800;white-space:nowrap}.ds-pill.pd{background:#FBEFD3;color:#7A4F08}.ds-pill.at{background:#DDEFF3;color:#0F5E7A}.ds-pill.ad{background:#DDF0E4;color:#22693F}.ds-pill.ng{background:#F8E1DC;color:#A13A26}.ds-pill.na{background:#F3E6D6;color:#6F625A}.ds-pill.cs{background:#ECE3F5;color:#5D3E8A}"
+    },
+    {
+      "name": "Plan Card with Fact Tags",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "White lifted card; time, place and who tagged inline in the sentence.",
+      "html": "<div class=\"ds-card\"><p class=\"ds-say\">「<span class=\"ds-tag t\">今天晚上七點</span>，<span class=\"ds-tag p\">鼎泰豐信義店</span>，<span class=\"ds-tag w\">跟小華</span>」</p></div>",
+      "css": ".ds-card{background:#fff;border-radius:24px;padding:22px 26px;box-shadow:0 1px 2px rgba(80,50,20,.05),0 16px 40px -20px rgba(80,50,20,.22);font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;color:#2B241F;max-width:520px}.ds-say{margin:0;font-size:22px;font-weight:700;line-height:1.7}.ds-tag{white-space:nowrap;border-radius:8px;padding:1px 6px}.ds-tag.t{color:#A8401C;background:rgba(212,64,26,.10)}.ds-tag.p{color:#24704F;background:rgba(36,112,79,.10)}.ds-tag.w{color:#7D5208;background:rgba(160,110,20,.12)}"
+    },
+    {
+      "name": "Candidate Rows",
+      "kind": "custom",
+      "refersTo": "candidate-row",
+      "description": "Place confirmation: sand rows, the chosen one ringed in ink with a place-green check.",
+      "html": "<div class=\"ds-cands\"><button class=\"ds-cand on\"><span><b>鼎泰豐 信義店</b><small>台北市大安區信義路二段 194 號</small></span><em><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"#24704F\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12l5 5L20 7\"/></svg>你選了這間</em></button><button class=\"ds-cand\"><span><b>鼎泰豐 101 店</b><small>台北市信義區市府路 45 號 B1</small></span><i>2.8 km</i></button></div>",
+      "css": ".ds-cands{display:grid;gap:8px;max-width:480px;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif}.ds-cand{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;background:#F3E6D6;border:2px solid transparent;text-align:left;color:#2B241F;font:inherit;cursor:pointer;transition:background .2s,border-color .2s}.ds-cand:hover{background:#EADAC5}.ds-cand.on{background:#fff;border-color:#2B241F}.ds-cand b{display:block;font-size:16px;line-height:1.4}.ds-cand small{font-size:13px;color:#6F625A}.ds-cand em{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-size:13px;font-weight:800}.ds-cand i{font-style:normal;font-size:13px;font-weight:700;color:#6F625A}.ds-cand:focus-visible{outline:2px solid #D4401A;outline-offset:2px}"
+    },
+    {
+      "name": "Hour Rail",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Signature: the day as a vertical rail whose persimmon fill follows the moment in view.",
+      "html": "<div class=\"ds-rail\"><div class=\"ds-fill\"></div><div class=\"ds-m lit\"><span class=\"ds-h\">08:00</span><span class=\"ds-dot\"></span><div class=\"ds-c\">說一句話</div></div><div class=\"ds-m\"><span class=\"ds-h\">08:01</span><span class=\"ds-dot\"></span><div class=\"ds-c\">確認地點</div></div></div>",
+      "css": ".ds-rail{position:relative;padding-left:120px;font-family:Nunito, \"PingFang TC\", \"Noto Sans TC\", \"Microsoft JhengHei\", sans-serif;font-feature-settings:'tnum'}.ds-rail::before,.ds-fill{content:'';position:absolute;left:88px;top:14px;width:2px;border-radius:2px}.ds-rail::before{bottom:20px;background:#E9DCCB}.ds-fill{height:40px;background:#D4401A}.ds-m{position:relative;padding-bottom:20px}.ds-h{position:absolute;left:-120px;top:4px;width:72px;text-align:right;font-size:22px;font-weight:800;color:#6F625A}.ds-dot{position:absolute;left:-40px;top:12px;width:18px;height:18px;border-radius:50%;background:#FBF3E9;border:3px solid #E9DCCB;box-sizing:border-box}.ds-m.lit .ds-h{color:#2B241F}.ds-m.lit .ds-dot{background:#D4401A;border-color:#D4401A}.ds-c{background:#fff;border-radius:24px;padding:18px 22px;box-shadow:0 1px 2px rgba(80,50,20,.05),0 16px 40px -20px rgba(80,50,20,.22);font-weight:700;color:#2B241F}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Warm Kitchen Table",
+    "overview": "The plans for the day are laid out on a warm, lit table: a peach-paper ground, white soft-cornered cards, sand panels for everything secondary, and warm brown-black ink in place of grey-on-white. It is a consumer surface, friendly and roomy, with heavy rounded type that talks the way a person does. One saturated colour, persimmon, sits on the table and it always means the same thing: you can press this.\n\nDensity follows the surface. The landing pages are generous: big black-weight headlines, a 17px body at 1.8 leading for Chinese, and a single hour rail that narrates one day. The admin dashboard is tighter, with a 14px UI body, but it uses the same ground, cards, radii, ink and persimmon, so the operator sees the same product the consumer sees. Time, place and people are the three facts of every plan, and each has its own quiet tinted tag colour.\n\nThe confirmed anti-references are the old navy-on-grey corporate admin look (the incumbent Flutter theme in `mobile/lib/theme/app_theme.dart`, which this system replaces) and the generic white-card calendar clone.",
+    "keyCharacteristics": [
+      "Warm tinted ground (never pure white or cool grey) with white cards lifted by a soft warm shadow.",
+      "One action colour, persimmon, reserved for pressable things.",
+      "Heavy rounded type (Nunito 800–900 for Latin and figures, system CJK Hei for Chinese), tabular figures everywhere.",
+      "Soft tinted status pills, never loud fills.",
+      "Light and warm dark schemes defined as one token set."
+    ],
+    "rules": [
+      {
+        "name": "The Press-Me Rule",
+        "body": "Persimmon appears only on things you can press or on the live state of the day (the rail fill and lit dots). Never on headings, decoration, status, or a selected state. A disabled action loses it entirely.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Selects Rule",
+        "body": "A chosen option is marked by an ink ring on a white card, not by persimmon. Place-related confirmation (the check beside a chosen branch) uses place green.",
+        "section": "colors"
+      },
+      {
+        "name": "The Soft Status Rule",
+        "body": "Status is a tinted pill with dark same-hue text. Never a saturated fill.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "`font-feature-settings: \"tnum\"` is set on the body of every surface. Times and counts must align.",
+        "section": "typography"
+      },
+      {
+        "name": "The Weight Carries It Rule",
+        "body": "Hierarchy steps from 400 body to 700 to 800 labels to 900 headings. Secondary text drops to `soft`, never to a lighter weight.",
+        "section": "typography"
+      },
+      {
+        "name": "The White-Lifts, Sand-Sits Rule",
+        "body": "White cards carry the lift; sand surfaces never take a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do set every surface on `ground` with white `card` containers; use `sand` for anything secondary.",
+      "Do keep persimmon to pressable elements and the rail's live state (The Press-Me Rule).",
+      "Do mark selection with an ink ring and location confirmation with place green.",
+      "Do show schedule status as a soft tinted pill from the `status-*` pairs; keep the seven statuses mapped exactly.",
+      "Do use `\"tnum\"` and Nunito figures for every time and count.",
+      "Do define both light and warm dark values when adding a token; in dark, text on persimmon is `dark-on-persimmon`.",
+      "Do port these tokens, light and dark, into the Flutter theme when the app is built."
+    ],
+    "donts": [
+      "Don't use the navy-on-grey palette of the old Flutter theme, or a cool grey or pure white page ground.",
+      "Don't put persimmon on headings, status, decoration or a selected state, and don't leave it on a disabled button.",
+      "Don't use saturated fills for status.",
+      "Don't use `muted` for text that must be read.",
+      "Don't add data colours beyond the two validated series without re-validating for colour-vision deficiency.",
+      "Don't shadow sand surfaces."
+    ]
+  }
+}

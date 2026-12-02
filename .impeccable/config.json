@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "web/landing*.html"
+        ],
+        "createdAt": "2026-12-02T09:47:18.811Z",
+        "reason": "user confirmed: chose the Warm Consumer Surface world (warm tinted ground) in the direction round on 2026-12-02; #FBF3E9 is that world's ground"
+      }
+    ]
+  }
+}

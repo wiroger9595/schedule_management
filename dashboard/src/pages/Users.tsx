@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
 import { api, UserRow } from '../api'
-import { Search, X } from 'lucide-react'
-
-const PAGE_SIZE = 20
+import { X } from 'lucide-react'
+import { SearchField, DateRange, PageHeader, TableState, Pager } from '../components/ui'
+import { usePagedFilters } from '../usePagedFilters'
+import { fmtDate } from '../format'
 
 const STATUS_OPTIONS = [
   { value: '', label: '全部狀態' },
@@ -10,223 +10,74 @@ const STATUS_OPTIONS = [
   { value: 'N', label: '停用' },
 ]
 
+const EMPTY = { name: '', email: '', status: '', createdFrom: '', createdTo: '' }
+
+const fetchUsers = (page: number, f: typeof EMPTY) =>
+  api.users(page, '', f.name, f.email, f.status, f.createdFrom, f.createdTo)
+
 export default function Users() {
-  const [items, setItems] = useState<UserRow[]>([])
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-
-  // Filter state (applied)
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [status, setStatus] = useState('')
-  const [createdFrom, setCreatedFrom] = useState('')
-  const [createdTo, setCreatedTo] = useState('')
-
-  // Input state (pending)
-  const [inputName, setInputName] = useState('')
-  const [inputEmail, setInputEmail] = useState('')
-  const [inputStatus, setInputStatus] = useState('')
-  const [inputCreatedFrom, setInputCreatedFrom] = useState('')
-  const [inputCreatedTo, setInputCreatedTo] = useState('')
-
-  const [loading, setLoading] = useState(false)
-
-  useEffect(() => {
-    setLoading(true)
-    api.users(page, '', name, email, status, createdFrom, createdTo)
-      .then(r => { setItems(r.items); setTotal(r.total) })
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [page, name, email, status, createdFrom, createdTo])
-
-  const totalPages = Math.ceil(total / PAGE_SIZE)
-
-  function applyFilters() {
-    setName(inputName)
-    setEmail(inputEmail)
-    setStatus(inputStatus)
-    setCreatedFrom(inputCreatedFrom)
-    setCreatedTo(inputCreatedTo)
-    setPage(1)
-  }
-
-  function resetFilters() {
-    setInputName(''); setInputEmail(''); setInputStatus(''); setInputCreatedFrom(''); setInputCreatedTo('')
-    setName(''); setEmail(''); setStatus(''); setCreatedFrom(''); setCreatedTo('')
-    setPage(1)
-  }
-
-  const hasFilter = name || email || status || createdFrom || createdTo
-
-  function fmt(iso: string | null) {
-    if (!iso) return '—'
-    return new Date(iso).toLocaleDateString('zh-TW')
-  }
+  const { items, total, page, setPage, totalPages, loading, error, input, setField, apply, reset, hasFilter } =
+    usePagedFilters<typeof EMPTY, UserRow>(EMPTY, fetchUsers)
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">用戶管理</h1>
-        <span className="text-gray-500 text-sm">共 {total.toLocaleString()} 位</span>
-      </div>
+      <PageHeader title="用戶" count={total} unit="位" />
 
       {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-2xl shadow-sm space-y-4">
-        <div className="flex flex-wrap gap-3 items-end">
-          
-          {/* Name search */}
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <input
-              value={inputName}
-              onChange={e => setInputName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && applyFilters()}
-              placeholder="搜尋姓名…"
-              className="w-[180px] pl-9 pr-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black"
-            />
-            {inputName && (
-              <button
-                onClick={() => setInputName('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black transition"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          {/* Email search */}
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-            <input
-              value={inputEmail}
-              onChange={e => setInputEmail(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && applyFilters()}
-              placeholder="搜尋 Email…"
-              className="w-[220px] pl-9 pr-8 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black"
-            />
-            {inputEmail && (
-              <button
-                onClick={() => setInputEmail('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black transition"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-
-          {/* Status */}
-          <select
-            value={inputStatus}
-            onChange={e => setInputStatus(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-black bg-white"
-          >
+      <section className="panel p-5">
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-[1fr_1fr_160px_minmax(340px,1.3fr)] items-end">
+          <SearchField value={input.name} onChange={setField('name')} onEnter={apply} placeholder="搜尋姓名" />
+          <SearchField value={input.email} onChange={setField('email')} onEnter={apply} placeholder="搜尋 Email" />
+          <select value={input.status} onChange={e => setField('status')(e.target.value)} className="field" aria-label="帳號狀態">
             {STATUS_OPTIONS.map(s => (
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
           </select>
-
-          {/* Created Date */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs text-gray-500 pl-1">註冊日期範圍</label>
-            <div className="flex items-center gap-2">
-              <div className="relative w-[150px]">
-                <input
-                  type="date"
-                  value={inputCreatedFrom}
-                  onChange={e => setInputCreatedFrom(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-black"
-                  title="註冊時間（從）"
-                />
-                {inputCreatedFrom && (
-                  <button onClick={() => setInputCreatedFrom('')} className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black bg-white p-0.5" title="清除">
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-              <span className="text-gray-400 text-xs">-</span>
-              <div className="relative w-[150px]">
-                <input
-                  type="date"
-                  value={inputCreatedTo}
-                  onChange={e => setInputCreatedTo(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-black"
-                  title="註冊時間（至）"
-                />
-                {inputCreatedTo && (
-                  <button onClick={() => setInputCreatedTo('')} className="absolute right-7 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black bg-white p-0.5" title="清除">
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          <DateRange label="註冊日期" from={input.createdFrom} to={input.createdTo} onFrom={setField('createdFrom')} onTo={setField('createdTo')} />
         </div>
-
-        <div className="flex gap-2">
-          <button
-            onClick={applyFilters}
-            className="bg-black text-white px-5 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
-          >套用篩選</button>
+        <div className="flex gap-2 mt-4">
+          <button onClick={apply} className="btn-act">套用篩選</button>
           {hasFilter && (
-            <button
-              onClick={resetFilters}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm border border-gray-300 text-gray-600 hover:bg-gray-50 transition"
-            >
-              <X size={14} /> 清除
-            </button>
+            <button onClick={reset} className="btn-quiet"><X size={14} /> 清除篩選</button>
           )}
         </div>
-      </div>
+      </section>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+      <section className="panel overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-gray-50 border-b border-gray-100">
-            <tr>
+          <thead>
+            <tr className="border-b border-line">
               {['姓名', 'Email', '狀態', '語言', '註冊日期'].map(h => (
-                <th key={h} className="text-left px-5 py-3 font-medium text-gray-500">{h}</th>
+                <th key={h} scope="col" className="text-left px-6 py-4 text-xs font-bold text-soft">{h}</th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y divide-line/70">
             {loading ? (
-              <tr><td colSpan={5} className="text-center py-16 text-gray-400">載入中…</td></tr>
+              <TableState cols={5}>載入中…</TableState>
+            ) : error ? (
+              <TableState cols={5}><span className="text-danger font-semibold">讀取失敗：{error}</span></TableState>
             ) : items.length === 0 ? (
-              <tr><td colSpan={5} className="text-center py-16 text-gray-400">查無資料</td></tr>
+              <TableState cols={5}>{hasFilter ? '沒有符合篩選的用戶，試著放寬條件。' : '還沒有用戶。'}</TableState>
             ) : items.map(u => (
-              <tr key={u.user_id} className="hover:bg-gray-50 transition">
-                <td className="px-5 py-3 font-medium">{u.full_name ?? '—'}</td>
-                <td className="px-5 py-3 text-gray-500">{u.email ?? '—'}</td>
-                <td className="px-5 py-3">
-                  <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium
-                    ${u.status === 'Y' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
+              <tr key={u.user_id} className="hover:bg-ground/70 transition">
+                <td className="px-6 py-4 font-bold whitespace-nowrap">{u.full_name ?? '—'}</td>
+                <td className="px-6 py-4 text-soft whitespace-nowrap">{u.email ?? '—'}</td>
+                <td className="px-6 py-4">
+                  <span className={`pill ${u.status === 'Y' ? 'bg-[#DDF0E4] text-[#22693F]' : 'bg-danger-tint text-danger'}`}>
                     {u.status === 'Y' ? '啟用' : '停用'}
                   </span>
                 </td>
-                <td className="px-5 py-3 text-gray-500">{u.language ?? '—'}</td>
-                <td className="px-5 py-3 text-gray-500">{fmt(u.created_at)}</td>
+                <td className="px-6 py-4 text-soft">{u.language ?? '—'}</td>
+                <td className="px-6 py-4 text-soft whitespace-nowrap">{fmtDate(u.created_at)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center gap-2 justify-end">
-          <button
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 disabled:opacity-40 hover:bg-gray-100"
-          >上一頁</button>
-          <span className="text-sm text-gray-500">{page} / {totalPages}</span>
-          <button
-            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages}
-            className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 disabled:opacity-40 hover:bg-gray-100"
-          >下一頁</button>
-        </div>
-      )}
+      <Pager page={page} totalPages={totalPages} onPage={setPage} />
     </div>
   )
 }

@@ -12,7 +12,12 @@ async function req<T>(path: string, params?: Record<string, string | number>): P
   const res = await fetch(url.toString(), {
     headers: { 'X-Admin-Key': getKey() },
   })
-  if (res.status === 403) throw new Error('FORBIDDEN')
+  if (res.status === 403) {
+    // Key revoked or rotated: drop it and let App return to Login
+    localStorage.removeItem('admin_key')
+    window.dispatchEvent(new Event('admin-logout'))
+    throw new Error('FORBIDDEN')
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
